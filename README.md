@@ -2,7 +2,7 @@
 
 **Course:** CME434 Geographic Information Systems, Karabük University
 **Supervisor:** Dr. Öğr. Üyesi Sohaib K. M. Abujayyab
-**Group members:** TODO Member 1 (TODO student no), TODO Member 2 (TODO student no)
+**Group members:** Rostel Ebele GENI NDOUDI (2210213601, @grostel018), Benicha Divine MANTSANGA MOUNTSO (2210213528, @Beni242)
 **Hosted system:** TODO · **DOI:** TODO
 
 > The results are guidance only. They are not an official appraisal by a licensed valuation expert.
@@ -14,7 +14,7 @@ Work in progress. See [docs/PLAN.md](docs/PLAN.md) for the decisions and the 4-w
 ## Setup
 
 ```powershell
-git clone https://github.com/<owner>/<repo>.git CME434-GIS
+git clone https://github.com/grostel018/cme434-manavgat-land-valuation.git CME434-GIS
 cd CME434-GIS
 py -3.12 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
