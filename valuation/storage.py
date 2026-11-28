@@ -69,11 +69,27 @@ def read_all(data_dir: Path) -> list[dict]:
     return rows
 
 
+def _upgrade_header(path: Path) -> None:
+    """If a CSV was written with an older column list, rewrite it with the current COLUMNS (no data lost)."""
+    if not path.exists():
+        return
+    with open(path, newline="", encoding=ENCODING) as f:
+        reader = csv.DictReader(f)
+        rows, header = list(reader), reader.fieldnames
+    if header == COLUMNS:
+        return
+    with open(path, "w", newline="", encoding=ENCODING) as f:
+        writer = csv.DictWriter(f, fieldnames=COLUMNS, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
 def append(data_dir: Path, collector: str, record: dict) -> Path:
     """Append one record to this collector's CSV, writing the header if the file is new."""
     data_dir = Path(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
     path = collector_file(data_dir, collector)
+    _upgrade_header(path)
     is_new = not path.exists()
     with open(path, "a", newline="", encoding=ENCODING) as f:
         writer = csv.DictWriter(f, fieldnames=COLUMNS, extrasaction="ignore")

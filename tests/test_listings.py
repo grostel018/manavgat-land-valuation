@@ -194,3 +194,31 @@ def test_drive_conflict_copies_are_ignored(tmp_path):
     (tmp_path / "listings_member1 (1).csv").write_bytes((tmp_path / "listings_member1.csv").read_bytes())
     assert len(storage.read_all(tmp_path)) == 1
     assert storage.stray_files(tmp_path) == ["listings_member1 (1).csv"]
+
+
+def test_no_title_deed_option_exists():
+    assert display_label("No Title Deed", TITLE_DEED) == "No Title Deed (Tapu Kaydı Yok)"
+
+
+def test_block_parcel_are_private_and_digits_only():
+    assert {"block_no", "parcel_no"} <= set(COLUMNS) and not {"block_no", "parcel_no"} & set(PUBLIC_COLUMNS)
+    res = validate(_good_record(block_no="53a", parcel_no="14"), [], today=date(2026, 12, 1))
+    assert any("Block (ada)" in e for e in res.errors)
+
+
+def test_same_block_parcel_in_same_neighbourhood_is_a_duplicate_warning():
+    old = {"ilan_no": "1", "collector": "rostel", "neighbourhood": "Side", "block_no": "530", "parcel_no": "14"}
+    rec = _good_record(neighbourhood="side ", block_no="530", parcel_no="14")
+    assert any("Same block/parcel" in w for w in validate(rec, [old], today=date(2026, 12, 1)).warnings)
+    other = _good_record(neighbourhood="Kızılot", block_no="530", parcel_no="14")
+    assert not any("Same block/parcel" in w for w in validate(other, [old], today=date(2026, 12, 1)).warnings)
+
+
+def test_old_csv_header_is_upgraded_without_losing_rows(tmp_path):
+    old_cols = [c for c in COLUMNS if c not in ("block_no", "parcel_no")]
+    path = tmp_path / "listings_rostel.csv"
+    path.write_text(",".join(old_cols) + "\n" + ",".join("1" if c == "ilan_no" else "x" for c in old_cols) + "\n",
+                    encoding="utf-8-sig")
+    storage.append(tmp_path, "rostel", _good_record(ilan_no="2", block_no="530", parcel_no="14"))
+    rows = storage.read_all(tmp_path)
+    assert [r["ilan_no"] for r in rows] == ["1", "2"] and rows[1]["parcel_no"] == "14" and rows[0]["block_no"] == ""

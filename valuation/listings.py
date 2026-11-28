@@ -44,6 +44,7 @@ TITLE_DEED = {
     "Shared Title": "Hisseli Tapu",
     "Allocation Title": "Tahsis Tapu",
     "Possession Only": "Zilliyet",
+    "No Title Deed": "Tapu Kaydı Yok",
     "Not Specified": "Belirtilmemiş",
 }
 LISTED_BY = {
@@ -79,6 +80,8 @@ COLUMNS = [
     "shared_title",
     "listed_by",  # kimden (agency / owner / ...), never the person's name
     "neighbourhood",  # mahalle
+    "block_no",  # ada no (land registry block)
+    "parcel_no",  # parsel no
     "latitude",
     "longitude",
     "location_precision",
@@ -86,7 +89,8 @@ COLUMNS = [
     "collected_on",
     "notes",
 ]
-PRIVATE_COLUMNS = ["ilan_no", "url", "notes", "collector"]
+# Block/parcel identify the exact property in the land registry, so they stay private like the URL.
+PRIVATE_COLUMNS = ["ilan_no", "url", "notes", "collector", "block_no", "parcel_no"]
 PUBLIC_COLUMNS = [c for c in COLUMNS if c not in PRIVATE_COLUMNS]
 
 # Generous fallback box around Manavgat district, used only if the boundary file is missing.
@@ -184,6 +188,14 @@ def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2 * r * math.asin(math.sqrt(a))
 
 
+def _parcel_key(r: dict) -> tuple | None:
+    """(neighbourhood, block, parcel) when block and parcel are both given; parcels repeat across neighbourhoods."""
+    block, parcel = str(r.get("block_no") or "").strip(), str(r.get("parcel_no") or "").strip()
+    if not (block and parcel):
+        return None
+    return str(r.get("neighbourhood") or "").strip().casefold(), block, parcel
+
+
 @dataclass
 class ValidationResult:
     errors: list[str] = field(default_factory=list)
@@ -267,6 +279,18 @@ def validate(record: dict, existing: list[dict], boundary=None, today: date | No
                 continue
             if d <= DUPLICATE_RADIUS_M and same_size:
                 res.warnings.append(f"Possible duplicate of listing {r.get('ilan_no')} ({d:.0f} m away, same area).")
+
+    for field_name, label in (("block_no", "Block (ada)"), ("parcel_no", "Parcel (parsel)")):
+        value = str(record.get(field_name) or "").strip()
+        if value and not value.isdigit():
+            res.errors.append(f"{label} must contain digits only (leave it blank if not given).")
+    parcel_key = _parcel_key(record)
+    if parcel_key:
+        for r in existing:
+            if _parcel_key(r) == parcel_key:
+                res.warnings.append(f"Same block/parcel as listing {r.get('ilan_no')} (by {r.get('collector')}). "
+                                    "Probably the same land posted twice: check before saving.")
+                break
 
     if not record.get("location_precision"):
         res.errors.append("Location precision (exact / approximate) is required.")

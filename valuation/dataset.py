@@ -31,7 +31,7 @@ VALUE_POINT_COLUMNS = [
 ]
 REGRESSION_COLUMNS = ["point_id", "x", "y", TARGET, LOG_TARGET,
                       *[c for c in FEATURES if c not in ("x", "y")], *FLAGS]
-PRIVATE_INDEX_COLUMNS = ["point_id", "ilan_no", "url", "collector", "collected_on", "notes"]
+PRIVATE_INDEX_COLUMNS = ["point_id", "ilan_no", "url", "block_no", "parcel_no", "collector", "collected_on", "notes"]
 OUTLIER_IQR_FACTOR = 1.5  # Tukey fence on log unit price; flagged, not dropped (the model step decides)
 
 assert not set(PRIVATE_COLUMNS) & (set(VALUE_POINT_COLUMNS) | set(REGRESSION_COLUMNS))
@@ -50,8 +50,8 @@ def clean_listings(rows: list[dict]) -> tuple[pd.DataFrame, dict]:
         df[col] = pd.to_numeric(df[col].replace("", np.nan), errors="coerce")
     for col in ("listing_date", "collected_on"):
         df[col] = pd.to_datetime(df[col].replace("", np.nan), errors="coerce")
-    for col in ("ilan_no", "url", "source", "zoning", "title_deed", "listed_by", "neighbourhood",
-                "location_precision", "collector", "notes"):
+    for col in ("ilan_no", "url", "source", "zoning", "title_deed", "listed_by", "neighbourhood", "block_no",
+                "parcel_no", "location_precision", "collector", "notes"):
         df[col] = df[col].fillna("").astype(str).str.strip()
     df["shared_title"] = df["shared_title"].map(_truthy) | (df["title_deed"] == SHARED_TITLE)
 
