@@ -20,3 +20,16 @@ models/
 # Local Claude Code / editor settings
 .claude/
 .vscode/
+
+# AI assistant tool files (local only)
+CLAUDE.md
+AGENTS.md
+GEMINI.md
+.claude/
+.cursor/
+.cursorrules
+.github/copilot-instructions.md
+.aider*
+docs/agents/
+.scratch/
+graphify-out/
