@@ -1,0 +1,100 @@
+"""Reading settings/project identity and the private per-collector listing CSVs."""
+
+from __future__ import annotations
+
+import csv
+import re
+import tomllib
+from pathlib import Path
+
+from valuation.listings import COLUMNS
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+ENCODING = "utf-8-sig"  # Excel opens Turkish characters correctly with the BOM
+
+
+def load_project() -> dict:
+    with open(REPO_ROOT / "project.toml", "rb") as f:
+        return tomllib.load(f)
+
+
+def load_settings() -> dict:
+    path = REPO_ROOT / "settings.toml"
+    if not path.exists():
+        raise FileNotFoundError(
+            "settings.toml not found. Copy settings.example.toml to settings.toml and edit it."
+        )
+    with open(path, "rb") as f:
+        settings = tomllib.load(f)
+    collector = str(settings.get("collector", "")).strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", collector):
+        raise ValueError("settings.toml: 'collector' must be letters, digits, '-' or '_' only.")
+    data_dir = Path(settings.get("data_dir", ""))
+    if REPO_ROOT in data_dir.resolve().parents or data_dir.resolve() == REPO_ROOT:
+        raise ValueError("settings.toml: data_dir must be OUTSIDE the repository (private data).")
+    return {"collector": collector, "data_dir": data_dir}
+
+
+def load_settings_optional() -> dict:
+    """Raw settings.toml contents, or {} if the file is missing (for scripts that need only some keys)."""
+    path = REPO_ROOT / "settings.toml"
+    if not path.exists():
+        return {}
+    with open(path, "rb") as f:
+        return tomllib.load(f)
+
+
+def collector_file(data_dir: Path, collector: str) -> Path:
+    return Path(data_dir) / f"listings_{collector}.csv"
+
+
+# Only exact "listings_<collector>.csv" names. Cloud-sync conflict copies such as
+# "listings_member1 (1).csv" would otherwise count every listing twice.
+_COLLECTOR_FILE = re.compile(r"listings_[A-Za-z0-9_-]+\.csv")
+
+
+def stray_files(data_dir: Path) -> list[str]:
+    """listings_*.csv files that are NOT read (e.g. sync conflict copies), so the app can warn."""
+    return sorted(p.name for p in Path(data_dir).glob("listings_*.csv") if not _COLLECTOR_FILE.fullmatch(p.name))
+
+
+def read_all(data_dir: Path) -> list[dict]:
+    """All saved listings from every collector's CSV in the shared folder."""
+    rows: list[dict] = []
+    for path in sorted(Path(data_dir).glob("listings_*.csv")):
+        if not _COLLECTOR_FILE.fullmatch(path.name):
+            continue
+        with open(path, newline="", encoding=ENCODING) as f:
+            rows.extend(csv.DictReader(f))
+    return rows
+
+
+def append(data_dir: Path, collector: str, record: dict) -> Path:
+    """Append one record to this collector's CSV, writing the header if the file is new."""
+    data_dir = Path(data_dir)
+    data_dir.mkdir(parents=True, exist_ok=True)
+    path = collector_file(data_dir, collector)
+    is_new = not path.exists()
+    with open(path, "a", newline="", encoding=ENCODING) as f:
+        writer = csv.DictWriter(f, fieldnames=COLUMNS, extrasaction="ignore")
+        if is_new:
+            writer.writeheader()
+        writer.writerow({c: ("" if record.get(c) is None else record.get(c)) for c in COLUMNS})
+    return path
+
+
+def delete(data_dir: Path, collector: str, ilan_no: str) -> bool:
+    """Remove one of this collector's own rows by İlan No. Returns True if a row was removed."""
+    path = collector_file(data_dir, collector)
+    if not path.exists():
+        return False
+    with open(path, newline="", encoding=ENCODING) as f:
+        rows = list(csv.DictReader(f))
+    kept = [r for r in rows if r.get("ilan_no") != str(ilan_no)]
+    if len(kept) == len(rows):
+        return False
+    with open(path, "w", newline="", encoding=ENCODING) as f:
+        writer = csv.DictWriter(f, fieldnames=COLUMNS, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(kept)
+    return True

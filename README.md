@@ -1,0 +1,130 @@
+# A GIS and ML-Based Land Parcel Valuation System for Decision Support: Manavgat, Antalya
+
+**Course:** CME434 Geographic Information Systems, Karabük University
+**Supervisor:** Dr. Öğr. Üyesi Sohaib K. M. Abujayyab
+**Group members:** TODO Member 1 (TODO student no), TODO Member 2 (TODO student no)
+**Hosted system:** TODO · **DOI:** TODO
+
+> The results are guidance only. They are not an official appraisal by a licensed valuation expert.
+
+## Status
+
+Work in progress. See [docs/PLAN.md](docs/PLAN.md) for the decisions and the 4-week plan.
+
+## Setup
+
+```powershell
+git clone https://github.com/<owner>/<repo>.git CME434-GIS
+cd CME434-GIS
+py -3.12 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+copy settings.example.toml settings.toml   # then edit collector + data_dir
+```
+
+## Listing collection form
+
+The form is a local helper for entering listings **by hand**. You read the listing in your browser and type it into the form. It never contacts any listing website. It doesn't record seller names or phone numbers.
+
+```powershell
+.venv\Scripts\python -m streamlit run collector/app.py
+```
+
+Listings are saved to `listings_<collector>.csv` in the private shared folder set in `settings.toml`.
+
+**Full step-by-step instructions for collectors: [docs/COLLECTOR_GUIDE.md](docs/COLLECTOR_GUIDE.md).**
+
+## Remote-sensing layers (Google Earth Engine, run once)
+
+Google Earth Engine is used only while building the dataset. The hosted app reads the downloaded GeoTIFFs and never calls GEE.
+
+```powershell
+.venv\Scripts\earthengine authenticate              # once per laptop, opens a browser sign-in
+.venv\Scripts\python scripts/gee_export.py rgb      # report figure: Sentinel-2 RGB with image date
+.venv\Scripts\python scripts/gee_export.py export   # 20 feature layers -> Google Drive/CME434_GEE
+.venv\Scripts\python scripts/gee_export.py status   # wait until all are COMPLETED
+```
+
+Then download the GeoTIFFs from Google Drive into `data/raw/gee/`. Sources, dates and resolutions are recorded in `data/gee/layers.json`.
+
+| Layer | Source | Resolution |
+|---|---|---|
+| ndvi, ndbi, mndwi, ndmi, savi, evi, bsi | Sentinel-2 SR, Cloud Score+ masked median of the last 6 months | 20 m |
+| vv, vh, vv_vh_ratio | Sentinel-1 GRD (IW) radar backscatter, median of the same 6 months | 20 m |
+| night_lights | VIIRS DNB annual V2.2 (latest year) | ~464 m |
+| elevation, slope, northness, eastness, tpi, roughness | NASADEM (aspect split into cos/sin because it is circular; TPI within 300 m; roughness = std. dev. in 7 × 7 pixels) | 30 m |
+| land_cover | ESA WorldCover v200 (2021) | 10 m |
+| built_share, built_change | JRC GHSL GHS-BUILT-S 2020, and change 2000 to 2020 | 100 m |
+
+All layers are exported in EPSG:32636 (UTM 36N), with a 2 km margin around the district.
+
+## Accessibility layers (OpenStreetMap, run once)
+
+```powershell
+.venv\Scripts\python scripts/osm_download.py
+```
+
+This saves 9 vector layers to `data/osm/osm_layers.gpkg` (EPSG:32636, downloaded with a 10 km margin), with tags and feature counts in `data/osm/layers.json`. `valuation/features.py` computes exact nearest distances from these layers locally, for listing points, any clicked location and the prediction grid. Scenarios such as "add a park" add a shape and recompute.
+
+| Feature column | OSM layer |
+|---|---|
+| dist_city_centre_m | Manavgat town centre (place=town) |
+| dist_main_road_m | motorway / trunk / primary / secondary roads |
+| dist_public_transport_m | bus stops, platforms, bus stations |
+| dist_school_m | schools, colleges, universities |
+| dist_hospital_m | hospitals, clinics |
+| dist_park_m | parks, public gardens, playgrounds |
+| dist_coast_m | natural=coastline |
+| dist_river_m | waterway=river |
+| dist_hotel_m | hotels and resorts (tourism zone proxy) |
+
+Map data © OpenStreetMap contributors, ODbL.
+
+## Building the dataset (after collection)
+
+```powershell
+.venv\Scripts\python scripts/build_dataset.py
+```
+
+This reads every `listings_<collector>.csv` in the private folder and runs four steps:
+- Cleans the listings: drops duplicate listing numbers and rows without a price, area or location, and recalculates `unit_tl_m2`. Shared-title rows and price outliers are flagged, not dropped.
+- Adds the location features, using the same code (`valuation/dataset.py: location_features`) that the app and the prediction grid use:
+  - the 9 OSM distances;
+  - the GEE layers, sampled from `data/raw/gee/*.tif` as means within 250 m;
+  - land-cover shares.
+- Calculates Moran's I and LISA on the log unit price, using 8 nearest neighbours.
+- Writes the outputs below.
+
+| Output | Contents |
+|---|---|
+| `data/processed/value_points.gpkg` / `.geojson` / `.csv` | One point per listing, with LISA cluster |
+| `data/processed/regression_dataset.csv` | Target, 40 candidate features, x/y, flags |
+| `data/processed/spatial_autocorrelation.json` | Moran's I, p-value, cluster counts |
+| `docs/data_dictionary.md` | Every column with unit, source, date and resolution |
+| `docs/figures/lisa_clusters.png` | LISA cluster map |
+| `<data_dir>/private_point_index.csv` | point_id → listing number + URL (**private**, report appendix only) |
+
+The public outputs never contain listing numbers, URLs, notes or collector names. GEE layers that have not been downloaded yet stay as empty columns, so you can run the build at any time during collection.
+
+## Modelling (after the dataset is built)
+
+```powershell
+.venv\Scripts\python scripts/train_models.py
+.venv\Scripts\python scripts/predict_grid.py
+```
+
+- **Target:** log(`unit_tl_m2`). Scores are reported in TL/m²: R², RMSE, MAE and MAPE.
+- **Validation:** spatial block cross-validation. Points are grouped into 2 km blocks, and whole blocks are held out, so a test parcel never has a near-identical neighbour in training.
+- **Tuning:** nested. A randomized search with an inner 3-fold spatial cross-validation runs inside each outer fold, so the test blocks never influence the tuning.
+- **Models:**
+  - the mean baseline, Ridge, Random Forest, XGBoost and LightGBM, all tuned;
+  - a quick comparison of about 15 regressors with default settings, using the same spatial cross-validation.
+- **Best model:** tuned again on all rows, then saved to `models/valuation_model.joblib`. The file holds the model, its feature list, an 80 % price range taken from the cross-validation errors, and a reference parcel.
+- **Explanation:** SHAP values for the best tree model.
+- **Excluded by default:** shared-title listings (`--keep-shared-title` puts them back). Use `--drop-outliers` to also remove the flagged price outliers.
+
+| Output | Contents |
+|---|---|
+| `docs/model_results.md` | Comparison tables, best hyper-parameters, SHAP ranking (for the report) |
+| `docs/figures/shap_summary.png`, `shap_importance.png`, `observed_vs_predicted.png` | Report figures |
+| `data/processed/model_comparison.csv`, `quick_comparison.csv`, `cv_predictions.csv`, `shap_importance.csv` | The same results as tables |
+| `data/processed/prediction_grid.tif` / `.gpkg`, `docs/figures/prediction_map.png` | Price for a typical parcel in every 250 m cell of the district |

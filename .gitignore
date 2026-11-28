@@ -1,0 +1,22 @@
+# Local settings and private data (URLs, İlan No) must never be published
+settings.toml
+private/
+**/listings_*.csv
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Large local rasters/caches (published via download instructions instead)
+data/raw/
+cache/
+# Derived from listings: publish only after deciding at the GitHub step (brief: no raw listing data)
+data/processed/
+# Trained model is derived from listing prices: same publish decision as data/processed/
+models/
+# Local Claude Code / editor settings
+.claude/
+.vscode/

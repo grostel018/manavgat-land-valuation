@@ -1,0 +1,177 @@
+"""Remote-sensing features sampled locally from the GeoTIFFs exported by scripts/gee_export.py.
+
+Each continuous layer gives the mean of the pixels within BUFFER_M of the point (a "buffer mean"),
+which smooths single-pixel noise and describes the parcel's surroundings. When a layer's pixels are
+larger than the buffer (night lights, ~464 m), the value of the pixel under the point is used instead.
+Land cover is categorical, so it gives the class under the point plus class shares within the buffer.
+
+The app uses the same code for clicked locations and the prediction grid; no GEE call at run time.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from valuation.features import PROJECTED_CRS, ROOT
+
+RASTER_DIR = ROOT / "data" / "raw" / "gee"
+BUFFER_M = 250.0
+NODATA = -9999.0  # written by gee_export.py for float layers; land cover uses 0 (not a WorldCover class)
+CHUNK = 2000  # points per gather step, keeps memory flat for the prediction grid
+
+# layer name (= file stem in RASTER_DIR) -> output column and description for the data dictionary
+RASTER_LAYERS: dict[str, dict] = {
+    "ndvi": {"column": "ndvi", "description": "Mean NDVI (vegetation) within 250 m"},
+    "ndbi": {"column": "ndbi", "description": "Mean NDBI (built-up) within 250 m"},
+    "mndwi": {"column": "mndwi", "description": "Mean MNDWI (water) within 250 m"},
+    "ndmi": {"column": "ndmi", "description": "Mean NDMI (moisture) within 250 m"},
+    "savi": {"column": "savi", "description": "Mean SAVI (soil-adjusted vegetation) within 250 m"},
+    "evi": {"column": "evi", "description": "Mean EVI (enhanced vegetation) within 250 m"},
+    "bsi": {"column": "bsi", "description": "Mean BSI (bare soil) within 250 m"},
+    "vv": {"column": "s1_vv_db", "description": "Mean Sentinel-1 VV backscatter within 250 m"},
+    "vh": {"column": "s1_vh_db", "description": "Mean Sentinel-1 VH backscatter within 250 m"},
+    "vv_vh_ratio": {"column": "s1_vv_vh_ratio_db", "description": "Mean Sentinel-1 VV/VH ratio (dB) within 250 m"},
+    "night_lights": {"column": "night_lights", "description": "VIIRS night-time radiance at the point"},
+    "elevation": {"column": "elevation_m", "description": "Mean elevation within 250 m"},
+    "slope": {"column": "slope_deg", "description": "Mean terrain slope within 250 m"},
+    "northness": {"column": "northness", "description": "Mean northness, cos(aspect), within 250 m"},
+    "eastness": {"column": "eastness", "description": "Mean eastness, sin(aspect), within 250 m"},
+    "tpi": {"column": "tpi_m", "description": "Mean Topographic Position Index within 250 m"},
+    "roughness": {"column": "roughness_m", "description": "Mean terrain roughness within 250 m"},
+    "built_share": {"column": "built_share", "description": "Mean GHSL built-up share within 250 m"},
+    "built_change": {"column": "built_change",
+                     "description": "Mean GHSL built-up share change 2000-2020 within 250 m"},
+    "land_cover": {"column": "land_cover", "categorical": True,
+                   "description": "ESA WorldCover class under the point"},
+}
+# WorldCover class groups -> share of buffer pixels in that group
+LAND_COVER_SHARES = {
+    "lc_built_share": ([50], "Share of built-up land cover within 250 m"),
+    "lc_vegetation_share": ([10, 20, 30], "Share of tree, shrub or grass cover within 250 m"),
+    "lc_cropland_share": ([40], "Share of cropland within 250 m"),
+}
+RASTER_COLUMNS = [spec["column"] for spec in RASTER_LAYERS.values()] + list(LAND_COVER_SHARES)
+
+
+def disk_offsets(radius_m: float, pixel_m: float) -> tuple[np.ndarray, np.ndarray]:
+    """Row/col offsets of all pixels whose centre lies within radius_m of the centre pixel."""
+    r = int(radius_m // pixel_m)
+    dr, dc = np.mgrid[-r:r + 1, -r:r + 1]
+    keep = (dr * pixel_m) ** 2 + (dc * pixel_m) ** 2 <= radius_m ** 2
+    return dr[keep], dc[keep]
+
+
+class Raster:
+    """One single-band raster held in memory with its affine transform."""
+
+    def __init__(self, data: np.ndarray, transform, nodata=None):
+        self.data, self.transform = data, transform
+        self.pixel_m = float(abs(transform.a))
+        self.valid = np.ones(data.shape, bool) if nodata is None else data != nodata
+        if np.issubdtype(data.dtype, np.floating):
+            self.valid &= np.isfinite(data)
+
+    @classmethod
+    def open(cls, path: Path, nodata=NODATA) -> "Raster":
+        import rasterio
+
+        with rasterio.open(path) as src:
+            if src.crs is None or src.crs.to_string() != PROJECTED_CRS:
+                raise ValueError(f"{Path(path).name} must be in {PROJECTED_CRS} (found {src.crs}).")
+            return cls(src.read(1), src.transform, src.nodata if src.nodata is not None else nodata)
+
+    @classmethod
+    def open_tiles(cls, paths: list[Path], nodata=NODATA) -> "Raster":
+        import rasterio
+        from rasterio.merge import merge
+
+        srcs = [rasterio.open(p) for p in paths]
+        try:
+            if any(s.crs is None or s.crs.to_string() != PROJECTED_CRS for s in srcs):
+                raise ValueError(f"{Path(paths[0]).name}: tiles must be in {PROJECTED_CRS}.")
+            mosaic, transform = merge(srcs, nodata=nodata)
+        finally:
+            for s in srcs:
+                s.close()
+        return cls(mosaic[0], transform, nodata)
+
+    def _gather(self, x, y, radius_m: float):
+        """(values, valid) arrays of shape (n_points, n_pixels_in_disk)."""
+        inv, x, y = ~self.transform, np.asarray(x, float), np.asarray(y, float)
+        cols, rows = inv.a * x + inv.b * y + inv.c, inv.d * x + inv.e * y + inv.f
+        with np.errstate(invalid="ignore"):
+            rows = np.floor(np.nan_to_num(rows, nan=-1e9)).astype(np.int64)
+            cols = np.floor(np.nan_to_num(cols, nan=-1e9)).astype(np.int64)
+        if radius_m >= self.pixel_m:
+            dr, dc = disk_offsets(radius_m, self.pixel_m)
+        else:  # pixel bigger than the buffer: use the pixel under the point
+            dr = dc = np.zeros(1, np.int64)
+        rr, cc = rows[:, None] + dr[None, :], cols[:, None] + dc[None, :]
+        h, w = self.data.shape
+        inside = (rr >= 0) & (rr < h) & (cc >= 0) & (cc < w)
+        rr, cc = np.clip(rr, 0, h - 1), np.clip(cc, 0, w - 1)
+        return self.data[rr, cc], inside & self.valid[rr, cc]
+
+    def _chunked(self, x, y, radius_m, reduce) -> np.ndarray:
+        x, y = np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(y, float))
+        parts = [reduce(*self._gather(x[i:i + CHUNK], y[i:i + CHUNK], radius_m)) for i in range(0, len(x), CHUNK)]
+        return np.concatenate(parts) if parts else np.array([])
+
+    def buffer_mean(self, x, y, radius_m: float = BUFFER_M) -> np.ndarray:
+        def reduce(vals, ok):
+            n = ok.sum(axis=1)
+            s = np.where(ok, vals.astype(float), 0.0).sum(axis=1)
+            return np.where(n > 0, s / np.maximum(n, 1), np.nan)
+        return self._chunked(x, y, radius_m, reduce)
+
+    def class_at(self, x, y) -> np.ndarray:
+        return self._chunked(x, y, 0.0, lambda vals, ok: np.where(ok[:, 0], vals[:, 0].astype(float), np.nan))
+
+    def class_shares(self, x, y, classes, radius_m: float = BUFFER_M) -> np.ndarray:
+        def reduce(vals, ok):
+            n = ok.sum(axis=1)
+            hit = (np.isin(vals, classes) & ok).sum(axis=1)
+            return np.where(n > 0, hit / np.maximum(n, 1), np.nan)
+        return self._chunked(x, y, radius_m, reduce)
+
+
+class RasterLayers:
+    """All GEE layers that are present. Missing layers give NaN columns, so the schema never changes."""
+
+    def __init__(self, rasters: dict[str, Raster]):
+        self.rasters = rasters
+
+    @property
+    def missing(self) -> list[str]:
+        return [name for name in RASTER_LAYERS if name not in self.rasters]
+
+    @classmethod
+    def load(cls, folder: Path = RASTER_DIR) -> "RasterLayers":
+        rasters = {}
+        for name, spec in RASTER_LAYERS.items():
+            nodata = 0 if spec.get("categorical") else NODATA
+            path = Path(folder) / f"{name}.tif"
+            tiles = sorted(Path(folder).glob(f"{name}-*.tif"))  # large Drive exports are split into tiles
+            if path.exists():
+                rasters[name] = Raster.open(path, nodata=nodata)
+            elif tiles:
+                rasters[name] = Raster.open_tiles(tiles, nodata=nodata)
+        return cls(rasters)
+
+    def sample(self, x, y, radius_m: float = BUFFER_M) -> pd.DataFrame:
+        n = len(np.atleast_1d(x))
+        out = {c: np.full(n, np.nan) for c in RASTER_COLUMNS}
+        for name, spec in RASTER_LAYERS.items():
+            raster = self.rasters.get(name)
+            if raster is None:
+                continue
+            if spec.get("categorical"):
+                out[spec["column"]] = raster.class_at(x, y)
+                for col, (classes, _) in LAND_COVER_SHARES.items():
+                    out[col] = raster.class_shares(x, y, classes, radius_m)
+            else:
+                out[spec["column"]] = raster.buffer_mean(x, y, radius_m)
+        return pd.DataFrame(out)

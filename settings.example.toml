@@ -1,0 +1,13 @@
+# Copy this file to settings.toml (git-ignored) on each laptop and edit it.
+
+# Your short name. Your entries go to listings_<collector>.csv
+collector = "member1"
+
+# Shared cloud folder (Google Drive / OneDrive sync folder) that holds the PRIVATE listing CSVs.
+# Both collectors point to the same folder. Never put this folder inside the repo.
+# Use forward slashes, e.g. "C:/Users/you/Google Drive/CME434_private"
+data_dir = "C:/Users/CHANGE_ME/Google Drive/CME434_private"
+
+# Google Cloud project registered for Earth Engine (noncommercial). Only needed for scripts/gee_export.py.
+# Find it at https://code.earthengine.google.com (top-right project menu).
+gee_project = "CHANGE_ME"

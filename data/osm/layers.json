@@ -1,0 +1,109 @@
+{
+  "downloaded_on": "2026-11-28",
+  "download_buffer_m": 10000,
+  "crs": "EPSG:32636",
+  "source": "OpenStreetMap contributors (ODbL), via Overpass API / osmnx",
+  "layers": {
+    "city_centre": {
+      "osm_tags": "place=town (Manavgat)",
+      "features": 1,
+      "column": "dist_city_centre_m",
+      "description": "Distance to Manavgat town centre"
+    },
+    "main_roads": {
+      "osm_tags": {
+        "highway": [
+          "motorway",
+          "trunk",
+          "primary",
+          "secondary",
+          "motorway_link",
+          "trunk_link",
+          "primary_link",
+          "secondary_link"
+        ]
+      },
+      "features": 873,
+      "column": "dist_main_road_m",
+      "description": "Distance to the nearest motorway, trunk, primary or secondary road"
+    },
+    "public_transport": {
+      "osm_tags": {
+        "highway": "bus_stop",
+        "public_transport": [
+          "platform",
+          "stop_position",
+          "station"
+        ],
+        "amenity": "bus_station"
+      },
+      "features": 225,
+      "column": "dist_public_transport_m",
+      "description": "Distance to the nearest bus stop or station"
+    },
+    "schools": {
+      "osm_tags": {
+        "amenity": [
+          "school",
+          "college",
+          "university"
+        ]
+      },
+      "features": 74,
+      "column": "dist_school_m",
+      "description": "Distance to the nearest school, college or university"
+    },
+    "hospitals": {
+      "osm_tags": {
+        "amenity": [
+          "hospital",
+          "clinic"
+        ]
+      },
+      "features": 19,
+      "column": "dist_hospital_m",
+      "description": "Distance to the nearest hospital or clinic"
+    },
+    "parks": {
+      "osm_tags": {
+        "leisure": [
+          "park",
+          "garden",
+          "playground"
+        ]
+      },
+      "features": 444,
+      "column": "dist_park_m",
+      "description": "Distance to the nearest park, public garden or playground"
+    },
+    "coast": {
+      "osm_tags": {
+        "natural": "coastline"
+      },
+      "features": 61,
+      "column": "dist_coast_m",
+      "description": "Distance to the sea coastline"
+    },
+    "rivers": {
+      "osm_tags": {
+        "waterway": [
+          "river"
+        ]
+      },
+      "features": 91,
+      "column": "dist_river_m",
+      "description": "Distance to the nearest river (e.g. Manavgat River)"
+    },
+    "hotels": {
+      "osm_tags": {
+        "tourism": [
+          "hotel",
+          "resort"
+        ]
+      },
+      "features": 611,
+      "column": "dist_hotel_m",
+      "description": "Distance to the nearest hotel or resort (tourism zone proxy)"
+    }
+  }
+}

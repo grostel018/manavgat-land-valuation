@@ -1,0 +1,33 @@
+# Collector + app
+streamlit>=1.40
+streamlit-folium>=0.23
+folium>=0.18
+pandas>=2.2
+numpy>=1.26
+
+# GIS
+geopandas>=1.0
+shapely>=2.0
+pyproj>=3.6
+rasterio>=1.4
+osmnx>=2.0
+
+# Google Earth Engine (dataset building only; the hosted app never calls it)
+earthengine-api>=1.7
+requests>=2.32
+pillow>=10.0
+
+# Spatial statistics
+libpysal>=4.12
+esda>=2.6
+
+# Machine learning
+scikit-learn>=1.5
+xgboost>=2.1
+lightgbm>=4.5
+shap>=0.46
+scipy
+matplotlib
+
+# Dev
+pytest>=8.0

@@ -1,0 +1,81 @@
+import numpy as np
+import pytest
+from shapely.geometry import Point
+
+from valuation.dataset import (
+    FEATURES,
+    REGRESSION_COLUMNS,
+    VALUE_POINT_COLUMNS,
+    build,
+    clean_listings,
+    location_features,
+    spatial_autocorrelation,
+)
+from valuation.features import DISTANCE_LAYERS, DistanceLayers, to_projected
+from valuation.listings import PRIVATE_COLUMNS
+from valuation.rasters import RasterLayers
+
+
+def _row(ilan, price="1000000", area="500", lat=36.78, lon=31.44, **kw):
+    r = {"ilan_no": ilan, "listing_date": "2026-11-20", "url": f"https://x/{ilan}", "source": "sahibinden",
+         "price_tl": price, "area_m2": area, "unit_tl_m2": "999999", "zoning": "Residential", "far": "0.3",
+         "max_height_m": "", "title_deed": "Separate Title", "shared_title": "False", "listed_by": "Owner",
+         "neighbourhood": "", "latitude": str(lat), "longitude": str(lon), "location_precision": "exact",
+         "collector": "m1", "collected_on": "2026-11-28", "notes": "secret"}
+    r.update(kw)
+    return r
+
+
+def _layers():
+    x, y = to_projected([31.44], [36.78])
+    geoms = {name: np.array([], dtype=object) for name in DISTANCE_LAYERS}
+    geoms["schools"] = np.array([Point(x[0] + 300, y[0])], dtype=object)
+    return DistanceLayers(geoms), RasterLayers({})
+
+
+def test_clean_listings_recomputes_unit_price_and_drops_bad_rows():
+    rows = [_row("1"), _row("1"), _row("2", price=""), _row("3", lat=""),
+            _row("4", title_deed="Shared Title"), _row("5", listing_date="2026-11-18")]
+    df, rep = clean_listings(rows)
+    assert rep["dropped_duplicate_ilan_no"] == 1 and rep["dropped_missing_price_area_or_location"] == 2
+    assert list(df.point_id) == ["P0001", "P0002", "P0003"]
+    assert (df.unit_tl_m2 == 2000).all()  # the CSV's 999999 is ignored
+    assert df.set_index("ilan_no").shared_title.to_dict() == {"1": False, "4": True, "5": False}
+    assert df.set_index("ilan_no").listing_age_days["5"] == 10
+
+
+def test_price_outlier_is_flagged_not_dropped():
+    rows = [_row(str(i), price=str(1_000_000 + i * 10_000)) for i in range(10)] + [_row("99", price="900000000")]
+    df, rep = clean_listings(rows)
+    assert len(df) == 11 and rep["price_outliers"] == 1
+    assert df.set_index("ilan_no").price_outlier["99"]
+
+
+def test_location_features_same_for_any_location():
+    d, r = _layers()
+    out = location_features([31.44], [36.78], d, r)
+    assert out.dist_school_m.iloc[0] == pytest.approx(300)
+    assert np.isnan(out.ndvi.iloc[0])  # no GEE rasters yet -> NaN, schema unchanged
+
+
+def test_build_outputs_have_no_private_fields():
+    d, r = _layers()
+    points, regression, private, rep = build([_row("1"), _row("2", lat=36.79)], d, r)
+    assert list(points.columns[:-1]) == VALUE_POINT_COLUMNS and list(regression.columns) == REGRESSION_COLUMNS
+    for frame in (points, regression):
+        assert not set(PRIVATE_COLUMNS) & set(frame.columns)
+        assert not frame.astype(str).apply(lambda c: c.str.contains("secret|https://")).any(axis=None)
+    assert set(private.ilan_no) == {"1", "2"} and "url" in private
+    assert set(FEATURES) <= set(regression.columns)
+    assert "ndvi" in rep["empty_feature_columns"] and "land_cover" in rep["missing_raster_layers"]
+
+
+def test_morans_i_detects_clustered_prices():
+    rng = np.random.default_rng(0)
+    x, y = rng.uniform(0, 10_000, 200), rng.uniform(0, 10_000, 200)
+    clustered = np.log(1000 + x / 5) + rng.normal(0, 0.01, 200)  # east is pricier
+    summary, lisa = spatial_autocorrelation(x, y, clustered, permutations=199)
+    assert summary["morans_I"] > 0.5 and summary["p_sim"] < 0.01
+    assert {"High-High", "Low-Low"} <= set(lisa.lisa_cluster)
+    random_summary, _ = spatial_autocorrelation(x, y, rng.normal(size=200), permutations=199)
+    assert abs(random_summary["morans_I"]) < 0.1

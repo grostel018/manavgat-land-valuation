@@ -1,0 +1,17 @@
+# Project identity, shown on every page of every app and in the README.
+# Fill in the TODO values. This file is committed.
+
+title = "A GIS and ML-Based Land Parcel Valuation System for Decision Support: Manavgat, Antalya"
+course = "CME434 Geographic Information Systems, Karabük University"
+supervisor = "Dr. Öğr. Üyesi Sohaib K. M. Abujayyab"
+study_area = "Manavgat, Antalya"
+
+[[members]]
+name = "TODO Member 1"
+student_no = "TODO"
+github = "TODO"
+
+[[members]]
+name = "TODO Member 2"
+student_no = "TODO"
+github = "TODO"
