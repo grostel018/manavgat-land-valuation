@@ -1,7 +1,7 @@
-# Local settings and private data (URLs, İlan No) must never be published
+# Local settings. Listing CSVs (data/listings/) ARE committed while the repository is private;
+# the public release is a clean copy without them and without history (docs/PLAN.md, "Publishing").
 settings.toml
 private/
-**/listings_*.csv
 
 # Python
 .venv/

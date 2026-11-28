@@ -10,7 +10,10 @@ from pathlib import Path
 from valuation.listings import COLUMNS
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-ENCODING = "utf-8-sig"  # Excel opens Turkish characters correctly with the BOM
+ENCODING = "utf-8-sig"
+# Listings are committed to the PRIVATE repository during the project. Before the repository is made public,
+# publish a clean copy without this folder and without git history (docs/PLAN.md, "Publishing").
+LISTINGS_DIR = (REPO_ROOT / "data" / "listings").resolve()  # Excel opens Turkish characters correctly with the BOM
 
 
 def load_project() -> dict:
@@ -29,10 +32,19 @@ def load_settings() -> dict:
     collector = str(settings.get("collector", "")).strip()
     if not re.fullmatch(r"[A-Za-z0-9_-]+", collector):
         raise ValueError("settings.toml: 'collector' must be letters, digits, '-' or '_' only.")
-    data_dir = Path(settings.get("data_dir", ""))
-    if REPO_ROOT in data_dir.resolve().parents or data_dir.resolve() == REPO_ROOT:
-        raise ValueError("settings.toml: data_dir must be OUTSIDE the repository (private data).")
+    data_dir = resolve_data_dir(settings.get("data_dir"))
+    inside_repo = data_dir == REPO_ROOT or REPO_ROOT in data_dir.parents
+    if inside_repo and data_dir != LISTINGS_DIR:
+        raise ValueError(f"settings.toml: inside the project, data_dir can only be {LISTINGS_DIR.relative_to(REPO_ROOT)}.")
     return {"collector": collector, "data_dir": data_dir}
+
+
+def resolve_data_dir(value) -> Path:
+    """data_dir from settings: blank -> data/listings; relative paths are relative to the project folder."""
+    if not value:
+        return LISTINGS_DIR
+    path = Path(value)
+    return (path if path.is_absolute() else REPO_ROOT / path).resolve()
 
 
 def load_settings_optional() -> dict:

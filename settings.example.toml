@@ -3,10 +3,9 @@
 # Your short name. Your entries go to listings_<collector>.csv
 collector = "member1"
 
-# Shared cloud folder (Google Drive / OneDrive sync folder) that holds the PRIVATE listing CSVs.
-# Both collectors point to the same folder. Never put this folder inside the repo.
-# Use forward slashes, e.g. "C:/Users/you/Google Drive/CME434_private"
-data_dir = "C:/Users/CHANGE_ME/Google Drive/CME434_private"
+# Folder with the listing CSVs. Default: data/listings inside the project, shared through the private
+# GitHub repository (git pull before collecting, git push after). A folder outside the project also works.
+data_dir = "data/listings"
 
 # Google Cloud project registered for Earth Engine (noncommercial). Only needed for scripts/gee_export.py.
 # Find it at https://code.earthengine.google.com (top-right project menu).

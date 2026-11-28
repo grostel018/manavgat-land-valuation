@@ -222,3 +222,14 @@ def test_old_csv_header_is_upgraded_without_losing_rows(tmp_path):
     storage.append(tmp_path, "rostel", _good_record(ilan_no="2", block_no="530", parcel_no="14"))
     rows = storage.read_all(tmp_path)
     assert [r["ilan_no"] for r in rows] == ["1", "2"] and rows[1]["parcel_no"] == "14" and rows[0]["block_no"] == ""
+
+
+def test_data_dir_defaults_to_repo_listings_folder_and_rejects_other_repo_paths(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(storage, "LISTINGS_DIR", (tmp_path / "data" / "listings").resolve())
+    for value, expected in [("", "data/listings"), ("data/listings", "data/listings")]:
+        (tmp_path / "settings.toml").write_text(f'collector = "rostel"\ndata_dir = "{value}"\n', encoding="utf-8")
+        assert storage.load_settings()["data_dir"] == (tmp_path / expected).resolve()
+    (tmp_path / "settings.toml").write_text('collector = "rostel"\ndata_dir = "docs"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="data_dir can only be"):
+        storage.load_settings()

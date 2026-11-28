@@ -29,7 +29,7 @@ The form is a local helper for entering listings **by hand**. You read the listi
 .venv\Scripts\python -m streamlit run collector/app.py
 ```
 
-Listings are saved to `listings_<collector>.csv` in the private shared folder set in `settings.toml`.
+Listings are saved to `data/listings/listings_<collector>.csv` and shared through this **private** repository (`git pull` before collecting, `git push` after). The public release is a clean copy without them: see docs/PLAN.md, "Publishing".
 
 **Full step-by-step instructions for collectors: [docs/COLLECTOR_GUIDE.md](docs/COLLECTOR_GUIDE.md).**
 
@@ -85,7 +85,7 @@ Map data © OpenStreetMap contributors, ODbL.
 .venv\Scripts\python scripts/build_dataset.py
 ```
 
-This reads every `listings_<collector>.csv` in the private folder and runs four steps:
+This reads every `data/listings/listings_<collector>.csv` and runs four steps:
 - Cleans the listings: drops duplicate listing numbers and rows without a price, area or location, and recalculates `unit_tl_m2`. Shared-title rows and price outliers are flagged, not dropped.
 - Adds the location features, using the same code (`valuation/dataset.py: location_features`) that the app and the prediction grid use:
   - the 9 OSM distances;
