@@ -30,13 +30,21 @@ def load_settings() -> dict:
     with open(path, "rb") as f:
         settings = tomllib.load(f)
     collector = str(settings.get("collector", "")).strip()
-    if not re.fullmatch(r"[A-Za-z0-9_-]+", collector):
-        raise ValueError("settings.toml: 'collector' must be letters, digits, '-' or '_' only.")
+    allowed = collector_names()
+    if collector not in allowed:
+        raise ValueError(f"settings.toml: collector = \"{collector}\" is not one of the group's collector names "
+                         f"({', '.join(allowed)}, from project.toml). Each person uses their own name, so two "
+                         "laptops never write the same file.")
     data_dir = resolve_data_dir(settings.get("data_dir"))
     inside_repo = data_dir == REPO_ROOT or REPO_ROOT in data_dir.parents
     if inside_repo and data_dir != LISTINGS_DIR:
         raise ValueError(f"settings.toml: inside the project, data_dir can only be {LISTINGS_DIR.relative_to(REPO_ROOT)}.")
     return {"collector": collector, "data_dir": data_dir}
+
+
+def collector_names() -> list[str]:
+    """The collector names listed in project.toml: the only names the form accepts."""
+    return [str(m["collector"]) for m in load_project().get("members", []) if m.get("collector")]
 
 
 def resolve_data_dir(value) -> Path:
@@ -111,18 +119,41 @@ def append(data_dir: Path, collector: str, record: dict) -> Path:
     return path
 
 
+def _read_own(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    with open(path, newline="", encoding=ENCODING) as f:
+        return list(csv.DictReader(f))
+
+
+def _write_own(path: Path, rows: list[dict]) -> None:
+    """Rewrite the whole file safely: write a temporary file, then replace (a crash never leaves half a file)."""
+    tmp = path.with_suffix(".csv.tmp")
+    with open(tmp, "w", newline="", encoding=ENCODING) as f:
+        writer = csv.DictWriter(f, fieldnames=COLUMNS, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows({c: ("" if r.get(c) is None else r.get(c)) for c in COLUMNS} for r in rows)
+    tmp.replace(path)
+
+
+def update(data_dir: Path, collector: str, original_ilan_no: str, record: dict) -> bool:
+    """Replace one of this collector's own rows (found by its original listing number), keeping its position."""
+    path = collector_file(data_dir, collector)
+    rows = _read_own(path)
+    for i, r in enumerate(rows):
+        if r.get("ilan_no") == str(original_ilan_no):
+            rows[i] = record
+            _write_own(path, rows)
+            return True
+    return False
+
+
 def delete(data_dir: Path, collector: str, ilan_no: str) -> bool:
     """Remove one of this collector's own rows by İlan No. Returns True if a row was removed."""
     path = collector_file(data_dir, collector)
-    if not path.exists():
-        return False
-    with open(path, newline="", encoding=ENCODING) as f:
-        rows = list(csv.DictReader(f))
+    rows = _read_own(path)
     kept = [r for r in rows if r.get("ilan_no") != str(ilan_no)]
     if len(kept) == len(rows):
         return False
-    with open(path, "w", newline="", encoding=ENCODING) as f:
-        writer = csv.DictWriter(f, fieldnames=COLUMNS, extrasaction="ignore")
-        writer.writeheader()
-        writer.writerows(kept)
+    _write_own(path, kept)
     return True

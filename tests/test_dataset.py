@@ -18,8 +18,8 @@ from valuation.rasters import RasterLayers
 
 def _row(ilan, price="1000000", area="500", lat=36.78, lon=31.44, **kw):
     r = {"ilan_no": ilan, "listing_date": "2026-11-20", "url": f"https://x/{ilan}", "source": "sahibinden",
-         "price_tl": price, "area_m2": area, "unit_tl_m2": "999999", "zoning": "Residential", "far": "0.3",
-         "max_height_m": "", "title_deed": "Separate Title", "shared_title": "False", "listed_by": "Owner",
+         "price_tl": price, "area_m2": area, "unit_tl_m2": "999999", "zoning_site": "Konut", "far": "0.3",
+         "max_height_m": "", "title_deed_site": "Müstakil Tapulu", "shared_title": "False", "listed_by_site": "Sahibinden",
          "neighbourhood": "", "latitude": str(lat), "longitude": str(lon), "location_precision": "exact",
          "collector": "m1", "collected_on": "2026-11-28", "notes": "secret"}
     r.update(kw)
@@ -35,9 +35,9 @@ def _layers():
 
 def test_clean_listings_recomputes_unit_price_and_drops_bad_rows():
     rows = [_row("1"), _row("1"), _row("2", price=""), _row("3", lat=""),
-            _row("4", title_deed="Shared Title"), _row("5", listing_date="2026-11-18")]
+            _row("4", title_deed_site="Hisseli Tapu"), _row("5", listing_date="2026-11-18")]
     df, rep = clean_listings(rows)
-    assert rep["dropped_duplicate_ilan_no"] == 1 and rep["dropped_missing_price_area_or_location"] == 2
+    assert rep["dropped_duplicate_ilan_no"] == 1 and rep["dropped_missing_price_or_area"] == 1 and rep["dropped_needs_location"] == 1
     assert list(df.point_id) == ["P0001", "P0002", "P0003"]
     assert (df.unit_tl_m2 == 2000).all()  # the CSV's 999999 is ignored
     assert df.set_index("ilan_no").shared_title.to_dict() == {"1": False, "4": True, "5": False}
@@ -79,3 +79,13 @@ def test_morans_i_detects_clustered_prices():
     assert {"High-High", "Low-Low"} <= set(lisa.lisa_cluster)
     random_summary, _ = spatial_autocorrelation(x, y, rng.normal(size=200), permutations=199)
     assert abs(random_summary["morans_I"]) < 0.1
+
+
+def test_site_wording_is_grouped_and_unknown_wording_reported():
+    rows = [_row("1", zoning_site="Turizm + Ticari", listed_by_site="From Owner"),
+            _row("2", zoning_site="Kat Karşılığı")]
+    df, rep = clean_listings(rows)
+    by = df.set_index("ilan_no")
+    assert by.zoning["1"] == "Tourism + Commercial" and by.listed_by["1"] == "Owner"
+    assert by.zoning["2"] == "Unmapped" and rep["unmapped_wording"] == {"zoning": ["Kat Karşılığı"]}
+    assert by.title_deed["1"] == "Separate Title"

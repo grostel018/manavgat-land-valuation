@@ -51,9 +51,9 @@ AD_DICTIONARY = {
     "far": ("ratio", "Floor area ratio (emsal / KAKS) from the listing, blank if not given"),
     "max_height_m": ("m", "Maximum building height (gabari) from the listing, blank if not given"),
     "listing_age_days": ("days", "Days between the listing date and the last collection day"),
-    "zoning": ("category", "Zoning status (imar durumu) from the listing"),
-    "title_deed": ("category", "Title deed type (tapu durumu) from the listing"),
-    "listed_by": ("category", "Who listed it: agency, owner, construction company, bank, other"),
+    "zoning": ("category", "Zoning status (imar durumu), grouped from the listing's exact wording (valuation/terms.py)"),
+    "title_deed": ("category", "Title deed type (tapu durumu), grouped from the listing's exact wording"),
+    "listed_by": ("category", "Who listed it (agency, owner, construction company, bank), grouped from the wording"),
     "shared_title": ("true/false", "Shared title deed (hisseli tapu). Flag; the model step decides on it"),
     "location_precision": ("category", "exact = pin on the parcel; approximate = neighbourhood level"),
     "price_outlier": ("true/false", "Log unit price outside the Tukey fence (1.5 x IQR). Flag only"),
@@ -198,6 +198,12 @@ def main() -> None:
     print(json.dumps(report, indent=2))
     if "morans_I" in moran:
         print(f"Moran's I = {moran['morans_I']:.3f} (p = {moran['p_sim']:.3f}), clusters: {moran['clusters']}")
+    if report.get("unmapped_wording"):
+        print("NOTE: wording not grouped yet (shown as 'Unmapped'); add it to CATEGORIES in valuation/terms.py "
+              f"and rebuild: {report['unmapped_wording']}")
+    if report.get("dropped_needs_location"):
+        print(f"NOTE: {report['dropped_needs_location']} listings have no location yet and were left out. "
+              "Locate them in the form (Needs location tab), sync, and rebuild.")
     if report["missing_raster_layers"]:
         print(f"NOTE: GEE layers not found in {args.rasters}: {', '.join(report['missing_raster_layers'])}. "
               "Their columns stay empty until you run gee_export.py and download the GeoTIFFs.")

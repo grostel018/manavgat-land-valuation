@@ -33,3 +33,5 @@ GEMINI.md
 docs/agents/
 .scratch/
 graphify-out/
+# Temporary file while the form rewrites a listings CSV
+*.csv.tmp

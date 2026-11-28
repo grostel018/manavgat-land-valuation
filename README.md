@@ -77,6 +77,8 @@ This saves 9 vector layers to `data/osm/osm_layers.gpkg` (EPSG:32636, downloaded
 | dist_river_m | waterway=river |
 | dist_hotel_m | hotels and resorts (tourism zone proxy) |
 
+Neighbourhood and village points for the collection form's map (`data/boundary/places.csv`) come from `scripts/fetch_places.py`.
+
 Map data © OpenStreetMap contributors, ODbL.
 
 ## Building the dataset (after collection)

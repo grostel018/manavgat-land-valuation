@@ -13,7 +13,8 @@ import numpy as np
 import pandas as pd
 
 from valuation.features import DISTANCE_COLUMNS, PROJECTED_CRS, DistanceLayers, to_projected
-from valuation.listings import COLUMNS, PRIVATE_COLUMNS, SHARED_TITLE
+from valuation.listings import COLUMNS, PRIVATE_COLUMNS, SITE_FIELDS
+from valuation.terms import SHARED_TITLE, categorize
 from valuation.rasters import RASTER_COLUMNS, RasterLayers
 
 TARGET = "unit_tl_m2"
@@ -50,18 +51,28 @@ def clean_listings(rows: list[dict]) -> tuple[pd.DataFrame, dict]:
         df[col] = pd.to_numeric(df[col].replace("", np.nan), errors="coerce")
     for col in ("listing_date", "collected_on"):
         df[col] = pd.to_datetime(df[col].replace("", np.nan), errors="coerce")
-    for col in ("ilan_no", "url", "source", "zoning", "title_deed", "listed_by", "neighbourhood", "block_no",
-                "parcel_no", "location_precision", "collector", "notes"):
+    for col in ("ilan_no", "url", "source", *SITE_FIELDS, "neighbourhood", "block_no", "parcel_no",
+                "location_precision", "collector", "notes"):
         df[col] = df[col].fillna("").astype(str).str.strip()
+    # Site wording -> English model category (valuation/terms.py). Unknown wording is kept visible, not guessed.
+    report["unmapped_wording"] = {}
+    for site_col, kind in SITE_FIELDS.items():
+        groups = df[site_col].map(lambda w, k=kind: categorize(k, w))
+        unmapped = sorted(set(df.loc[groups.isna() & (df[site_col] != ""), site_col]))
+        if unmapped:
+            report["unmapped_wording"][kind] = unmapped
+        df[kind] = groups.fillna("Unmapped")
     df["shared_title"] = df["shared_title"].map(_truthy) | (df["title_deed"] == SHARED_TITLE)
 
     before = len(df)
     df = df.sort_values(["collected_on", "ilan_no"], kind="stable").drop_duplicates("ilan_no", keep="first")
     report["dropped_duplicate_ilan_no"] = before - len(df)
 
-    essential = (df["price_tl"] > 0) & (df["area_m2"] > 0) & df["latitude"].notna() & df["longitude"].notna()
-    report["dropped_missing_price_area_or_location"] = int((~essential).sum())
-    df = df[essential].copy()
+    has_values = (df["price_tl"] > 0) & (df["area_m2"] > 0)
+    has_location = df["latitude"].notna() & df["longitude"].notna()
+    report["dropped_missing_price_or_area"] = int((~has_values).sum())
+    report["dropped_needs_location"] = int((has_values & ~has_location).sum())
+    df = df[has_values & has_location].copy()
 
     df[TARGET] = (df["price_tl"] / df["area_m2"]).round(2)  # recomputed, never trusted from the CSV
     df[LOG_TARGET] = np.log(df[TARGET])

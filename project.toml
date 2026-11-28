@@ -6,12 +6,18 @@ course = "CME434 Geographic Information Systems, Karabük University"
 supervisor = "Dr. Öğr. Üyesi Sohaib K. M. Abujayyab"
 study_area = "Manavgat, Antalya"
 
+[collection]
+target = 300          # listings needed (brief)
+end = "2026-12-11"    # collection is frozen after this day (docs/PLAN.md)
+
 [[members]]
 name = "Rostel Ebele GENI NDOUDI"
 student_no = "2210213601"
 github = "grostel018"
+collector = "rostel"  # writes data/listings/listings_rostel.csv
 
 [[members]]
 name = "Benicha Divine MANTSANGA MOUNTSO"
 student_no = "2210213528"
 github = "Beni242"
+collector = "benicha"
