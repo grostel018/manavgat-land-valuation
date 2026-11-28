@@ -296,3 +296,140 @@ def validate(record: dict, existing: list[dict], boundary=None, today: date | No
         res.errors.append("Location precision (exact / approximate) is required.")
 
     return res
+
+
+# ----------------------------------------------------------------------------- quick fill from pasted page text
+# The collector selects the listing page themselves (Ctrl+A, Ctrl+C) and pastes it into the form. Nothing contacts
+# the website: this only reads text the person copied by hand. Only the fields below are taken; the pasted text
+# (which also contains the seller's name and phone) is never stored.
+_LABELS = {
+    "ilan_no": ["İlan No", "Listing No", "Listing Number"],
+    "listing_date": ["İlan Tarihi", "Listing Date"],
+    "zoning": ["İmar Durumu", "Zoning Status", "Zoning"],
+    "far": ["Kaks (Emsal)", "Land to Building Ratio", "Emsal"],
+    "max_height": ["Gabari", "Height Restriction"],
+    "title_deed": ["Tapu Durumu", "Land Status", "Title Deed Status"],
+    "listed_by": ["Kimden", "From"],
+    "block_no": ["Ada No", "Block Number", "Block No"],
+    "parcel_no": ["Parsel No", "Parcel Number", "Parcel No"],
+    "unit_price_site": ["m² Fiyatı", "m2 Fiyatı", "m² Price", "m2 Price"],
+}
+_MONTHS = {m: i + 1 for i, m in enumerate(
+    ["ocak", "şubat", "mart", "nisan", "mayıs", "haziran", "temmuz", "ağustos", "eylül", "ekim", "kasım", "aralık"])}
+_MONTHS.update({m: i + 1 for i, m in enumerate(
+    ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november",
+     "december"])})
+# English site wording -> our value (checked with "starts with", lower case)
+_ALIASES = {
+    "zoning": {"commercial": "Commercial", "residential": "Residential", "housing": "Residential",
+               "tourism": "Tourism", "villa": "Villa", "industr": "Industrial", "field": "Agricultural Field",
+               "olive": "Olive Grove", "vineyard": "Orchard & Garden", "orchard": "Orchard & Garden",
+               "greenhouse": "Greenhouse", "mass housing": "Mass Housing", "protected": "Protected Site"},
+    "title_deed": {"joint": "Shared Title", "shared": "Shared Title", "detached": "Separate Title",
+                   "separate": "Separate Title", "allocation": "Allocation Title", "no title": "No Title Deed",
+                   "possession": "Possession Only", "not specified": "Not Specified"},
+    "listed_by": {"from owner": "Owner", "owner": "Owner", "from real estate": "Real Estate Agency",
+                  "real estate": "Real Estate Agency", "from construction": "Construction Company",
+                  "construction": "Construction Company", "from bank": "Bank", "bank": "Bank"},
+}
+_MAPPINGS = {"zoning": ZONING, "title_deed": TITLE_DEED, "listed_by": LISTED_BY}
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"\s*\+\s*", " + ", re.sub(r"\s+", " ", s)).strip()
+
+
+def _field(lines: list[str], labels: list[str]) -> str | None:
+    for i, line in enumerate(lines):
+        for label in labels:
+            if line == label:  # label and value on separate lines
+                return next((v for v in lines[i + 1:i + 3] if v), None)
+            m = re.match(rf"^{re.escape(label)}(?:\s*[:\t]\s*|\s+)(.+)$", line)
+            if m:
+                return m.group(1).strip()
+    return None
+
+
+def _category(value: str | None, kind: str) -> tuple[str | None, str | None]:
+    """(our value, unknown site term)"""
+    if not value:
+        return None, None
+    v = _norm(value).casefold()
+    for key, tr in _MAPPINGS[kind].items():
+        if v in (key.casefold(), _norm(tr).casefold()):
+            return key, None
+    for prefix, key in _ALIASES[kind].items():
+        if v.startswith(prefix):
+            return key, None
+    return None, value.strip()
+
+
+def parse_listing_text(text: str) -> dict:
+    """Fields read from a listing page that the collector copied by hand (Turkish or English site).
+
+    Returns {"fields": {...}, "unknown": [...], "warnings": [...]}. Field names match the form:
+    url, ilan_no, listing_date (date), price_tl, area_m2, zoning, title_deed, listed_by, far, max_height_m,
+    neighbourhood, block_no, parcel_no. Seller name and phone are never read.
+    """
+    lines = [re.sub(r"\s+", " ", ln.replace("\xa0", " ")).strip() for ln in (text or "").splitlines()]
+    out: dict = {}
+    unknown: list[str] = []
+    warnings: list[str] = []
+
+    url = next((m.group(0) for ln in lines if (m := re.match(r"https?://\S+", ln))), None)
+    if url:
+        out["url"] = url
+    ilan = _field(lines, _LABELS["ilan_no"]) or (ilan_no_from_url(url) if url else None)
+    if ilan and re.fullmatch(r"\d{6,12}", ilan.strip()):
+        out["ilan_no"] = ilan.strip()
+
+    d = _field(lines, _LABELS["listing_date"])
+    m = re.search(r"(\d{1,2})\s+([^\W\d_]+)\s+(\d{4})", d or "")
+    if m and m.group(2).casefold() in _MONTHS:
+        try:
+            out["listing_date"] = date(int(m.group(3)), _MONTHS[m.group(2).casefold()], int(m.group(1)))
+        except ValueError:
+            pass
+
+    # Price: the first "<number> TL" that is not a per-m² price
+    for ln in lines:
+        pm = re.search(r"(\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?\s*TL(?!\s*/)", ln)
+        if pm and "fiyat" not in ln.casefold() and "price" not in ln.casefold():
+            out["price_tl"] = parse_tr_number(pm.group(0))
+            break
+    for i, ln in enumerate(lines):  # area: a line that is exactly "m²" (+ value), not "m² Fiyatı"
+        am = re.match(r"^m\s*[²2](?:\s*[:\t]\s*|\s+)([\d.,]+)$", ln)
+        if am or (re.fullmatch(r"m\s*[²2]", ln) and i + 1 < len(lines) and re.fullmatch(r"[\d.,]+", lines[i + 1])):
+            out["area_m2"] = parse_tr_number(am.group(1) if am else lines[i + 1])
+            break
+
+    for kind in ("zoning", "title_deed", "listed_by"):
+        value, unk = _category(_field(lines, _LABELS[kind]), kind)
+        if value:
+            out[kind] = value
+        if unk:
+            unknown.append(f"{kind.replace('_', ' ')}: '{unk}'")
+
+    far = parse_tr_number(_field(lines, _LABELS["far"]), decimal=True)
+    if far is not None:
+        out["far"] = far
+    height = parse_tr_number(_field(lines, _LABELS["max_height"]), decimal=True)
+    if height is not None:
+        out["max_height_m"] = height
+    for key in ("block_no", "parcel_no"):
+        v = _field(lines, _LABELS[key])
+        if v and re.fullmatch(r"\d+", v):
+            out[key] = v
+
+    for ln in lines:
+        nm = re.search(r"Antalya\s*/\s*Manavgat\s*/\s*([^/]+)$", ln)
+        if nm:
+            out["neighbourhood"] = re.sub(r"\s+(Mh\.?|Mah\.?|Mahallesi)$", "", nm.group(1).strip())
+            break
+
+    site_unit = parse_tr_number(_field(lines, _LABELS["unit_price_site"]))
+    calc = unit_price(out.get("price_tl"), out.get("area_m2"))
+    if site_unit and calc and abs(calc - site_unit) > 0.02 * site_unit:
+        warnings.append(f"Price / area = {calc:,.0f} TL/m², but the page says {site_unit:,.0f} TL/m². "
+                        "Check the price and area.")
+    return {"fields": out, "unknown": unknown, "warnings": warnings}
