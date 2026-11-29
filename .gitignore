@@ -35,3 +35,5 @@ docs/agents/
 graphify-out/
 # Temporary file while the form rewrites a listings CSV
 *.csv.tmp
+# point_id -> listing number / URL, written by build_dataset.py next to the listings: private, never committed
+data/listings/private_point_index.csv

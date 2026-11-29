@@ -81,7 +81,8 @@ def district_geometry(ee):
     if not BOUNDARY_PATH.exists():
         sys.exit("Boundary missing: run `python scripts/fetch_boundary.py` first.")
     gj = json.loads(BOUNDARY_PATH.read_text(encoding="utf-8"))
-    geom = unary_union([shape(f["geometry"]) for f in gj["features"]]).simplify(0.0005)
+    feats = gj["features"] if gj.get("type") == "FeatureCollection" else [gj]  # a single Feature works too
+    geom = unary_union([shape(f["geometry"]) for f in feats]).simplify(0.0005)
     district = ee.Geometry(mapping(geom))
     export_region = district.buffer(REGION_BUFFER_M).bounds()
     return district, export_region
@@ -251,8 +252,14 @@ def cmd_export(args) -> None:
     _, region = district_geometry(ee)
     layers = feature_layers(ee, region, date.today())
     if args.only:
+        unknown = sorted(set(args.only) - {lyr["name"] for lyr in layers})
+        if unknown:
+            sys.exit(f"Unknown layer name(s): {', '.join(unknown)}. Choose from: "
+                     + ", ".join(lyr["name"] for lyr in layers))
         layers = [lyr for lyr in layers if lyr["name"] in args.only]
-    meta = {}
+    # --only re-exports some layers: keep the metadata of the others
+    old = json.loads(METADATA_PATH.read_text(encoding="utf-8")) if METADATA_PATH.exists() else {}
+    meta = dict(old.get("layers", {}))
     for lyr in layers:
         # Masked pixels get an explicit nodata value (-9999 float, 0 for land cover, which has no class 0),
         # so valuation/rasters.py never mistakes them for real zeros.

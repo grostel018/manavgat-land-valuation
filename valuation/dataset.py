@@ -64,12 +64,17 @@ def clean_listings(rows: list[dict]) -> tuple[pd.DataFrame, dict]:
         df[kind] = groups.fillna("Unmapped")
     df["shared_title"] = df["shared_title"].map(_truthy) | (df["title_deed"] == SHARED_TITLE)
 
+    # Saved twice (both collectors): keep the complete copy (price, area and location), else the first saved
     before = len(df)
-    df = df.sort_values(["collected_on", "ilan_no"], kind="stable").drop_duplicates("ilan_no", keep="first")
+    complete = ((df["price_tl"] > 0) & (df["area_m2"] > 0) & df["latitude"].notna() & df["longitude"].notna())
+    df = (df.assign(_incomplete=~complete)
+          .sort_values(["_incomplete", "collected_on", "ilan_no"], kind="stable")
+          .drop_duplicates("ilan_no", keep="first").drop(columns="_incomplete"))
     report["dropped_duplicate_ilan_no"] = before - len(df)
 
     has_values = (df["price_tl"] > 0) & (df["area_m2"] > 0)
-    has_location = df["latitude"].notna() & df["longitude"].notna()
+    in_range = df["latitude"].between(-90, 90) & df["longitude"].between(-180, 180)
+    has_location = df["latitude"].notna() & df["longitude"].notna() & in_range
     report["dropped_missing_price_or_area"] = int((~has_values).sum())
     report["dropped_needs_location"] = int((has_values & ~has_location).sum())
     df = df[has_values & has_location].copy()
@@ -127,6 +132,8 @@ def spatial_autocorrelation(x, y, values, k: int = 8, permutations: int = 999, s
 
     values = np.asarray(values, float)
     coords = np.column_stack([x, y])
+    if len(values) < 3 or not np.isfinite(values).all():
+        raise ValueError("Moran's I needs at least 3 points with finite values.")
     k = min(k, len(values) - 1)
     w = KNN.from_array(coords, k=k)
     w.transform = "r"

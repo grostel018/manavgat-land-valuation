@@ -34,6 +34,7 @@ sys.path.insert(0, str(ROOT))
 from valuation.dataset import TARGET  # noqa: E402
 from valuation.modelling import (  # noqa: E402
     BLOCK_M,
+    N_INNER,
     N_ITER,
     block_ids,
     cross_validate,
@@ -118,6 +119,8 @@ def main() -> None:
     ap.add_argument("--skip-quick", action="store_true", help="skip the many-model quick comparison")
     args = ap.parse_args()
     warnings.filterwarnings("ignore", category=UserWarning)
+    if args.block_m <= 0 or args.n_iter < 1:
+        sys.exit("--block-m must be positive and --n-iter at least 1.")
 
     import joblib
 
@@ -130,6 +133,9 @@ def main() -> None:
     info.update(features_used=len(numeric) + len(categorical), spatial_blocks=int(len(np.unique(groups))),
                 block_m=args.block_m)
     print(f"Training rows: {len(df)}, features: {info['features_used']}, spatial blocks: {info['spatial_blocks']}")
+    if info["spatial_blocks"] < 2 or len(df) < 10:
+        sys.exit("Too few training rows or spatial blocks for spatial cross-validation (need >= 10 rows in >= 2 "
+                 "blocks). Collect more listings or lower --block-m.")
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
     quick = None
@@ -183,8 +189,9 @@ def main() -> None:
         f"{info.get('excluded_price_outliers', 0)} price outliers).",
         f"* Features used: {info['features_used']} ({', '.join(numeric + categorical)}).",
         f"* Validation: spatial block cross-validation with {args.block_m / 1000:g} km blocks "
-        f"({info['spatial_blocks']} blocks) and 5 outer folds. Tuning: randomized search ({args.n_iter} candidates) "
-        "with a 3-fold spatial CV inside each outer training set (nested), so test blocks never influence tuning.",
+        f"({info['spatial_blocks']} blocks) and {ranked[0]['folds']} outer folds. Tuning: randomized search "
+        f"({args.n_iter} candidates) with an up-to-{N_INNER}-fold spatial CV inside each outer training set (nested), "
+        "so test blocks never influence tuning.",
         "", "## Main comparison (tuned models)", "", md_table(main_cmp, FMT), "",
         f"**Best model: {best}.** Final hyper-parameters (tuned on all rows): `{json.dumps(params)}`.", "",
     ]

@@ -110,7 +110,14 @@ def append(data_dir: Path, collector: str, record: dict) -> Path:
     data_dir.mkdir(parents=True, exist_ok=True)
     path = collector_file(data_dir, collector)
     _upgrade_header(path)
-    is_new = not path.exists()
+    is_new = not path.exists() or path.stat().st_size == 0
+    if not is_new:  # a file last saved by another program may end without a line break: never glue two rows
+        with open(path, "rb") as f:
+            f.seek(-1, 2)
+            missing_newline = f.read(1) not in (b"\n", b"\r")
+        if missing_newline:
+            with open(path, "a", newline="", encoding="utf-8") as f:
+                f.write("\r\n")
     with open(path, "a", newline="", encoding=ENCODING) as f:
         writer = csv.DictWriter(f, fieldnames=COLUMNS, extrasaction="ignore")
         if is_new:
@@ -141,7 +148,7 @@ def update(data_dir: Path, collector: str, original_ilan_no: str, record: dict) 
     path = collector_file(data_dir, collector)
     rows = _read_own(path)
     for i, r in enumerate(rows):
-        if r.get("ilan_no") == str(original_ilan_no):
+        if (r.get("ilan_no") or "").strip() == str(original_ilan_no).strip():
             rows[i] = record
             _write_own(path, rows)
             return True
@@ -152,7 +159,7 @@ def delete(data_dir: Path, collector: str, ilan_no: str) -> bool:
     """Remove one of this collector's own rows by İlan No. Returns True if a row was removed."""
     path = collector_file(data_dir, collector)
     rows = _read_own(path)
-    kept = [r for r in rows if r.get("ilan_no") != str(ilan_no)]
+    kept = [r for r in rows if (r.get("ilan_no") or "").strip() != str(ilan_no).strip()]
     if len(kept) == len(rows):
         return False
     _write_own(path, kept)

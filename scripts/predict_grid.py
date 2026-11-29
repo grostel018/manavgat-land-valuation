@@ -66,12 +66,16 @@ def main() -> None:
     ap.add_argument("--docs-dir", type=Path, default=ROOT / "docs")
     args = ap.parse_args()
 
+    if args.cell <= 0:
+        sys.exit("--cell must be a positive number of metres.")
     if not args.model_path.exists():
         sys.exit(f"{args.model_path} not found. Run scripts/train_models.py first.")
     bundle = joblib.load(args.model_path)
     boundary = gpd.read_file(BOUNDARY_PATH).to_crs(PROJECTED_CRS).union_all()
     x, y, inside, (left, top, rows, cols) = grid_cells(boundary, args.cell)
     print(f"{len(x):,} grid cells of {args.cell:g} m")
+    if not len(x):
+        sys.exit("No grid cells inside the boundary: use a --cell smaller than the district.")
 
     t = time.time()
     lon, lat = Transformer.from_crs(PROJECTED_CRS, "EPSG:4326", always_xy=True).transform(x, y)
@@ -127,8 +131,9 @@ def main() -> None:
     (args.docs_dir / "figures").mkdir(parents=True, exist_ok=True)
     fig.savefig(args.docs_dir / "figures" / "prediction_map.png", dpi=200)
     plt.close(fig)
+    which = "Reliable cells" if v is reliable else "No reliable cells; all cells"
     print(f"Saved prediction_grid.tif / .gpkg to {args.out_dir} and prediction_map.png. "
-          f"{share:.0%} of cells are outside the training range (grey). Reliable cells: median "
+          f"{share:.0%} of cells are outside the training range (grey). {which}: median "
           f"{np.nanmedian(v):,.0f} TL/m², range {np.nanmin(v):,.0f} to {np.nanmax(v):,.0f}.")
 
 

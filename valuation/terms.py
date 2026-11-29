@@ -77,8 +77,10 @@ def categorize(kind: str, wording: object) -> str | None:
     for term, cat in pairs:
         if key == term:
             return cat
-    # "Commercially" -> "Commercial": the wording starts with a known term (longest term wins)
-    starts = [(len(term), cat) for term, cat in pairs if len(term) >= 4 and key.startswith(term)]
+    # "Konut Alanı" -> "Residential": the wording starts with a known term as a whole word (longest term wins),
+    # so "Depolama" is not "Depo" and "Otherwise" is not "Other"
+    starts = [(len(term), cat) for term, cat in pairs
+              if len(term) >= 4 and key.startswith(term) and not key[len(term):len(term) + 1].isalnum()]
     return max(starts)[1] if starts else None
 
 

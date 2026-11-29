@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
-from valuation.terms import SHARED_TITLE, categorize  # noqa: F401  (SHARED_TITLE re-exported)
+from valuation.terms import SHARED_TITLE, categorize, fold  # noqa: F401  (SHARED_TITLE re-exported)
 
 SOURCE_OPTIONS = ["sahibinden", "hepsiemlak", "emlakjet", "other"]
 PRECISION_OPTIONS = ["exact", "approximate"]
@@ -69,8 +69,10 @@ def parse_tr_number(text: object, decimal: bool = False) -> float | None:
     """
     if text is None:
         return None
+    if isinstance(text, bool):
+        return None
     if isinstance(text, (int, float)):
-        return None if (isinstance(text, float) and math.isnan(text)) else float(text)
+        return float(text) if math.isfinite(text) else None
     s = str(text).strip().lower()
     if s in _EMPTY_WORDS:
         return None
@@ -93,6 +95,8 @@ def parse_tr_number(text: object, decimal: bool = False) -> float | None:
         value = float(s)
     except ValueError:
         return None
+    if not math.isfinite(value):
+        return None
     return value / 100 if (percent and decimal) else value  # floor area ratio "%30" -> 0.3
 
 
@@ -102,11 +106,11 @@ _LATLON_PATTERNS = [
     # links of an embedded map ("Google Haritalar'da aç", directions): ?ll=, ?q=, ?center=, ?daddr=, ?query=
     re.compile(r"[?&](?:ll|q|center|daddr|destination|query|sll)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)",
                re.IGNORECASE),
-    re.compile(r"(-?\d{1,2}\.\d+)\s*[,;:\s]\s*(-?\d{1,3}\.\d+)"),  # "36.78, 31.44" or TKGM's "36.7861 : 31.4120"
+    re.compile(r"(?<![\d.])(-?\d{1,2}\.\d+)\s*[,;:\s]\s*(-?\d{1,3}\.\d+)(?![\d.])"),  # "36.78, 31.44" or TKGM's "36.7861 : 31.4120"
 ]
 
 
-_LATLON_COMMA_DECIMALS = re.compile(r"(-?\d{1,2}),(\d+)\s*[,;\s]\s*(-?\d{1,3}),(\d+)")  # "36,78 31,44"
+_LATLON_COMMA_DECIMALS = re.compile(r"(?<![\d,])(-?\d{1,2}),(\d+)\s*[,;\s]\s*(-?\d{1,3}),(\d+)(?![\d,])")  # "36,78 31,44"
 
 
 def parse_latlon(text: str | None) -> tuple[float, float] | None:
@@ -168,31 +172,33 @@ class ValidationResult:
 
 
 def validate(record: dict, existing: list[dict], boundary=None, today: date | None = None,
-             editing: str | None = None) -> ValidationResult:
+             editing: str | None = None, collector: str | None = None) -> ValidationResult:
     """Check one listing record before saving.
 
     ``existing``: rows already saved (by both collectors). ``boundary``: a shapely geometry of the
     district in EPSG:4326, or None to fall back to MANAVGAT_BBOX (with a warning). ``editing``: listing
-    number of the saved entry being edited, which is left out of the duplicate checks.
+    number of the saved entry being edited, which is left out of the duplicate checks (only the editing
+    ``collector``'s own row when given, so a partner's copy of the same listing is still reported).
     Errors block saving; warnings ask the collector to double-check; notes are information only.
     A listing may be saved without a location ("locate later"); it is then listed under "Needs location".
     """
     res = ValidationResult()
     today = today or date.today()
     if editing:
-        existing = [r for r in existing if str(r.get("ilan_no")) != str(editing)]
+        existing = [r for r in existing if not (str(r.get("ilan_no") or "").strip() == str(editing).strip()
+                                                and (collector is None or r.get("collector") == collector))]
 
     ilan_no = str(record.get("ilan_no") or "").strip()
     if not ilan_no:
         res.errors.append("Listing number is required.")
     elif not ilan_no.isdigit():
         res.errors.append("Listing number must contain digits only.")
-    elif any(str(r.get("ilan_no")) == ilan_no for r in existing):
-        who = next(r.get("collector") for r in existing if str(r.get("ilan_no")) == ilan_no)
+    elif any(str(r.get("ilan_no") or "").strip() == ilan_no for r in existing):
+        who = next(r.get("collector") for r in existing if str(r.get("ilan_no") or "").strip() == ilan_no)
         res.errors.append(f"Listing {ilan_no} is already saved (by {who}).")
 
     url = str(record.get("url") or "").strip()
-    if not url.startswith("http"):
+    if not re.match(r"https?://\S+$", url):
         res.errors.append("URL is required (it is the reference for every listing).")
     elif ilan_no and ilan_no not in url and record.get("source") == "sahibinden":
         res.warnings.append("The URL does not contain the listing number. Check that they belong to the same listing.")
@@ -220,11 +226,16 @@ def validate(record: dict, existing: list[dict], boundary=None, today: date | No
             res.notes.append(f"{label} '{wording}' is new wording. It is saved as is and grouped after collection.")
 
     far = record.get("far")
-    if far is not None and not (0 < far <= 10):
+    if far is not None and not (0.05 <= far <= 3):
         res.warnings.append("Floor area ratio is usually between 0.05 and 3. Check the value.")
+    height = record.get("max_height_m")
+    if height is not None and not (0 < height <= 60):
+        res.warnings.append("Max height (gabari) is usually between 3 and 60 m. Check the value.")
 
     lat, lon = record.get("latitude"), record.get("longitude")
-    if lat is None or lon is None:
+    if (lat is None) != (lon is None):
+        res.errors.append("The location has only one coordinate. Set the point again (or clear it).")
+    elif lat is None:
         res.notes.append("No location yet: the listing goes on the 'Needs location' list. Add it later with Edit.")
     else:
         if not record.get("location_precision"):
@@ -232,7 +243,7 @@ def validate(record: dict, existing: list[dict], boundary=None, today: date | No
         if boundary is not None:
             from shapely.geometry import Point
 
-            if not boundary.contains(Point(lon, lat)):
+            if not boundary.covers(Point(lon, lat)):
                 res.errors.append("The point is outside the Manavgat boundary.")
         else:
             min_lon, min_lat, max_lon, max_lat = MANAVGAT_BBOX
@@ -288,11 +299,14 @@ _ADA_PARSEL = [
 ]
 _LOCATION_LINE = re.compile(r"Antalya\s*/\s*Manavgat\s*/\s*([^/]+)$")
 _BREADCRUMB = re.compile(r"Antalya\s+Manavgat\s+Manavgat\s+(\S.*?)\s*$")
-_MONTHS = {m: i + 1 for i, m in enumerate(
+_MONTHS = {fold(m): i + 1 for i, m in enumerate(
     ["ocak", "şubat", "mart", "nisan", "mayıs", "haziran", "temmuz", "ağustos", "eylül", "ekim", "kasım", "aralık"])}
 _MONTHS.update({m: i + 1 for i, m in enumerate(
     ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november",
      "december"])})
+
+
+
 def _norm(s: str) -> str:
     return re.sub(r"\s*\+\s*", " + ", re.sub(r"\s+", " ", s)).strip()
 
@@ -337,18 +351,20 @@ def parse_listing_text(text: str) -> dict:
 
     d = _field(lines, _LABELS["listing_date"])
     m = re.search(r"(\d{1,2})\s+([^\W\d_]+)\s+(\d{4})", d or "")
-    if m and m.group(2).casefold() in _MONTHS:
+    if m and fold(m.group(2)) in _MONTHS:
         try:
-            out["listing_date"] = date(int(m.group(3)), _MONTHS[m.group(2).casefold()], int(m.group(1)))
+            out["listing_date"] = date(int(m.group(3)), _MONTHS[fold(m.group(2))], int(m.group(1)))
         except ValueError:
             pass
 
     # Price: the first "<number> TL" that is not a per-m² price
     for ln in lines:
-        pm = re.search(r"(\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?\s*TL(?!\s*/)", ln)
+        pm = re.search(r"(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d{1,3}(?: \d{3})+|\d+)(?:,\d+)?\s*TL\b(?!\s*/)", ln)
         if pm and "fiyat" not in ln.casefold() and "price" not in ln.casefold():
-            out["price_tl"] = parse_tr_number(pm.group(0))
-            break
+            price = parse_tr_number(pm.group(0))
+            if price:
+                out["price_tl"] = price
+                break
     for i, ln in enumerate(lines):  # area: a line that is exactly "m²" (+ value), not "m² Fiyatı"
         am = re.match(r"^m\s*[²2](?:\s*[:\t]\s*|\s+)([\d.,]+)$", ln)
         if am or (re.fullmatch(r"m\s*[²2]", ln) and i + 1 < len(lines) and re.fullmatch(r"[\d.,]+", lines[i + 1])):
@@ -379,7 +395,7 @@ def parse_listing_text(text: str) -> dict:
     if "block_no" not in out or "parcel_no" not in out:
         for ln in lines:
             m = next((m for rx in _ADA_PARSEL if (m := rx.search(ln))), None)
-            if m:
+            if m and out.get("block_no", m.group(1)) == m.group(1) and out.get("parcel_no", m.group(2)) == m.group(2):
                 out.setdefault("block_no", m.group(1))
                 out.setdefault("parcel_no", m.group(2))
                 break

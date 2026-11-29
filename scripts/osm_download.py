@@ -55,8 +55,9 @@ def city_centre(polygon) -> gpd.GeoDataFrame:
     places = fetch(polygon, {"place": ["town", "city"]})
     has_names = len(places) and "name" in places.columns
     match = places[places["name"].astype(str).str.casefold() == "manavgat"] if has_names else places.iloc[0:0]
-    if len(match):
-        geom, source = match.geometry.iloc[0].centroid, f"OSM place node {match.osm_id.iloc[0]}"
+    if len(match):  # centroid in metres (a polygon's centroid in degrees is slightly off)
+        geom = match.iloc[[0]].to_crs(PROJECTED_CRS).centroid.to_crs(4326).iloc[0]
+        source = f"OSM place node {match.osm_id.iloc[0]}"
     else:
         geom, source = Point(*MANAVGAT_CENTRE_FALLBACK), "fallback coordinate (no OSM place node found)"
     print(f"  city centre: {geom.y:.5f}, {geom.x:.5f} ({source})")

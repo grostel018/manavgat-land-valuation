@@ -162,6 +162,9 @@ def metrics(y_log_true, y_log_pred) -> dict:
 
 def outer_folds(groups, n_folds: int = N_OUTER, seed: int = SEED):
     n = min(n_folds, len(np.unique(groups)))
+    if n < 2:
+        raise ValueError("Spatial cross-validation needs points in at least 2 blocks. Collect more spread-out "
+                         "listings or use a smaller --block-m.")
     return list(GroupKFold(n_splits=n, shuffle=True, random_state=seed).split(np.zeros(len(groups)), groups=groups))
 
 
@@ -242,9 +245,12 @@ def shap_importance(values: np.ndarray, feats: list[str]) -> pd.DataFrame:
 def reference_parcel(df: pd.DataFrame, numeric, categorical) -> dict:
     """A typical parcel (medians / most common values) used for the prediction grid and app defaults."""
     ref = {}
-    for c in ("area_m2", "log_area_m2", "far", "max_height_m"):
+    for c in ("area_m2", "far", "max_height_m"):
         if c in numeric:
             ref[c] = float(df[c].median())
+    if "log_area_m2" in numeric:  # the same parcel: log of the median area (median of logs differs for even n)
+        ref["log_area_m2"] = (float(np.log(df["area_m2"].median())) if "area_m2" in df
+                              else float(df["log_area_m2"].median()))
     if "listing_age_days" in numeric:
         ref["listing_age_days"] = 0.0
     for c in AD_CATEGORICAL:
@@ -260,7 +266,7 @@ def make_bundle(model, spec_name, numeric, categorical, df, oof_log, cv_summary,
         "model": model, "model_name": spec_name, "numeric": numeric, "categorical": categorical,
         "target": f"log({TARGET})", "params": params, "cv": cv_summary, "n_train": len(df),
         # 80 % range from out-of-fold residuals, used by the prediction grid and the app's fair-price check
-        "log_residual_q10": float(np.quantile(resid, 0.10)), "log_residual_q90": float(np.quantile(resid, 0.90)),
+        "log_residual_q10": float(np.nanquantile(resid, 0.10)), "log_residual_q90": float(np.nanquantile(resid, 0.90)),
         "reference_parcel": reference_parcel(df, numeric, categorical),
         # furthest distance to each feature seen in training (+ margin); beyond it the model extrapolates
         "max_distances": {c: float(df[c].max()) * (1 + EXTRAPOLATION_MARGIN) for c in numeric

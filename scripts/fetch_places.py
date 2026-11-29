@@ -34,7 +34,7 @@ def main() -> None:
     pts = gdf.to_crs(32636).geometry.representative_point().to_crs(4326)
     out = gdf.assign(latitude=pts.y.round(6), longitude=pts.x.round(6))[["name", "place", "latitude", "longitude"]]
     out = out.drop_duplicates("name").sort_values("name")
-    OUT.write_text(out.to_csv(index=False), encoding="utf-8")
+    out.to_csv(OUT, index=False, encoding="utf-8", lineterminator="\n")  # write_text doubled \r on Windows
     print(f"Saved {len(out)} places to {OUT}")
     print(out.place.value_counts().to_string())
 
