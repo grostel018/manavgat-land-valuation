@@ -1,1 +1,2 @@
-﻿listing_date,source,price_tl,area_m2,unit_tl_m2,far,max_height_m,shared_title,neighbourhood,latitude,longitude,location_precision,collected_on
+﻿listing_date,source,price_tl,area_m2,unit_tl_m2,zoning_site,far,max_height_m,title_deed_site,shared_title,listed_by_site,neighbourhood,latitude,longitude,location_precision,collected_on
+2026-10-31,sahibinden,120000.0,339.0,353.98,Tarla,,,Müstakil Tapulu,False,Emlak Ofisinden,Ahmetler,36.805693,31.6796927,exact,2026-11-29
