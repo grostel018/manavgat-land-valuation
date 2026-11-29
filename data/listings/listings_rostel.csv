@@ -1,3 +1,4 @@
 ﻿listing_date,source,price_tl,area_m2,unit_tl_m2,zoning_site,far,max_height_m,title_deed_site,shared_title,listed_by_site,neighbourhood,latitude,longitude,location_precision,collected_on
 2026-11-26,sahibinden,71900000.0,1291.0,55693.26,Ticari,0.4,7.5,Hisseli Tapu,True,Emlak Ofisinden,Side,36.78600748725883,31.413779847223772,approximate,2026-11-29
 2026-11-23,sahibinden,3150000.0,250.0,12600.0,Turizm,,,Tapu Kaydı Yok,False,Sahibinden,Kızılot,36.7151624,31.5618455,approximate,2026-11-29
+2026-11-28,sahibinden,8700000.0,636.0,13679.25,Konut,0.4,7.5,Müstakil Tapulu,False,Emlak Ofisinden,Evrenseki,36.8406313,31.3422497,exact,2026-11-29
