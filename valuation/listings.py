@@ -99,6 +99,9 @@ def parse_tr_number(text: object, decimal: bool = False) -> float | None:
 _LATLON_PATTERNS = [
     re.compile(r"!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)"),  # Google Maps place URL (exact pin)
     re.compile(r"@(-?\d+\.\d+),(-?\d+\.\d+)"),  # Google Maps view URL
+    # links of an embedded map ("Google Haritalar'da aç", directions): ?ll=, ?q=, ?center=, ?daddr=, ?query=
+    re.compile(r"[?&](?:ll|q|center|daddr|destination|query|sll)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)",
+               re.IGNORECASE),
     re.compile(r"(-?\d{1,2}\.\d+)\s*[,;:\s]\s*(-?\d{1,3}\.\d+)"),  # "36.78, 31.44" or TKGM's "36.7861 : 31.4120"
 ]
 
@@ -392,6 +395,16 @@ def parse_listing_text(text: str) -> dict:
     name = before[-1][1] if before else crumb or (found[0][1] if found else None)
     if name:
         out["neighbourhood"] = re.sub(r"\s+(Mh\.?|Mah\.?|Mahallesi)$", "", name.strip())
+
+    # Location: the listing's own map is a Google map; when it is loaded, the copied page carries its links
+    # ("Google Haritalar'da aç", directions...) with the pin's coordinates. Plain map links in the pasted text count too.
+    map_links = [u for u in link_urls if "google." in u and "/maps" in u]
+    map_links += [m.group(0) for ln in lines for m in re.finditer(r"https?://[^\s)]*google\.[^\s)]*/maps[^\s)]*", ln)]
+    for u in map_links:
+        ll = parse_latlon(u.replace("%2C", ","))
+        if ll and 36.0 < ll[0] < 37.6 and 30.8 < ll[1] < 32.2:  # Manavgat area only (ignores world-view links)
+            out["latitude"], out["longitude"] = ll
+            break
 
     site_unit = parse_tr_number(_field(lines, _LABELS["unit_price_site"]))
     calc = unit_price(out.get("price_tl"), out.get("area_m2"))
