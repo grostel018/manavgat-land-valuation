@@ -268,14 +268,23 @@ _LABELS = {
     "ilan_no": ["İlan No", "Listing No", "Listing Number"],
     "listing_date": ["İlan Tarihi", "Listing Date"],
     "zoning": ["İmar Durumu", "Zoning Status", "Zoning"],
-    "far": ["Kaks (Emsal)", "Land to Building Ratio", "Emsal"],
+    "far": ["Kaks (Emsal)", "Land to Building Ratio", "Emsal (KAKS)", "Emsal", "KAKS"],
     "max_height": ["Gabari", "Height Restriction"],
     "title_deed": ["Tapu Durumu", "Land Status", "Title Deed Status"],
     "listed_by": ["Kimden", "From"],
     "block_no": ["Ada No", "Block Number", "Block No"],
     "parcel_no": ["Parsel No", "Parcel Number", "Parcel No"],
     "unit_price_site": ["m² Fiyatı", "m2 Fiyatı", "m² Price", "m2 Price"],
+    "area_text": ["Arsa Alanı", "Arsa Alani", "Arsa Büyüklüğü", "Alan"],  # descriptions, e.g. "Arsa Alanı: 1.291 m²"
 }
+# Descriptions often write block and parcel together: "530 Ada – 14 Parsel", "Ada/Parsel: 530/14", "Ada 530 Parsel 14"
+_ADA_PARSEL = [
+    re.compile(r"(\d{1,6})\s*Ada\W{0,5}(\d{1,6})\s*Parsel", re.IGNORECASE),
+    re.compile(r"Ada\W{0,5}(\d{1,6})\W{0,10}Parsel\W{0,5}(\d{1,6})", re.IGNORECASE),
+    re.compile(r"Ada\s*/\s*Parsel\W{0,5}(\d{1,6})\s*/\s*(\d{1,6})", re.IGNORECASE),
+]
+_LOCATION_LINE = re.compile(r"Antalya\s*/\s*Manavgat\s*/\s*([^/]+)$")
+_BREADCRUMB = re.compile(r"Antalya\s+Manavgat\s+Manavgat\s+(\S.*?)\s*$")
 _MONTHS = {m: i + 1 for i, m in enumerate(
     ["ocak", "şubat", "mart", "nisan", "mayıs", "haziran", "temmuz", "ağustos", "eylül", "ekim", "kasım", "aralık"])}
 _MONTHS.update({m: i + 1 for i, m in enumerate(
@@ -306,6 +315,7 @@ def parse_listing_text(text: str) -> dict:
     Seller name and phone are never read.
     """
     lines = [re.sub(r"\s+", " ", ln.replace("\xa0", " ")).strip() for ln in (text or "").splitlines()]
+    lines = [re.sub(r"^[*•\-–·]\s+", "", ln) for ln in lines]  # bullet points in descriptions
     out: dict = {}
     unknown: list[str] = []
     warnings: list[str] = []
@@ -336,6 +346,10 @@ def parse_listing_text(text: str) -> dict:
         if am or (re.fullmatch(r"m\s*[²2]", ln) and i + 1 < len(lines) and re.fullmatch(r"[\d.,]+", lines[i + 1])):
             out["area_m2"] = parse_tr_number(am.group(1) if am else lines[i + 1])
             break
+    if "area_m2" not in out:  # only the description was pasted
+        area = parse_tr_number(_field(lines, _LABELS["area_text"]))
+        if area:
+            out["area_m2"] = area
 
     for kind in ("zoning", "title_deed", "listed_by"):
         wording = _field(lines, _LABELS[kind])
@@ -354,12 +368,25 @@ def parse_listing_text(text: str) -> dict:
         v = _field(lines, _LABELS[key])
         if v and re.fullmatch(r"\d+", v):
             out[key] = v
+    if "block_no" not in out or "parcel_no" not in out:
+        for ln in lines:
+            m = next((m for rx in _ADA_PARSEL if (m := rx.search(ln))), None)
+            if m:
+                out.setdefault("block_no", m.group(1))
+                out.setdefault("parcel_no", m.group(2))
+                break
 
-    for ln in lines:
-        nm = re.search(r"Antalya\s*/\s*Manavgat\s*/\s*([^/]+)$", ln)
-        if nm:
-            out["neighbourhood"] = re.sub(r"\s+(Mh\.?|Mah\.?|Mahallesi)$", "", nm.group(1).strip())
-            break
+    # Neighbourhood: the "Antalya / Manavgat / X" line just above the listing table. Other listings shown on the
+    # page (showcase, "similar listings") have their own such lines, so the one closest above "İlan No" wins.
+    ilan_line = next((i for i, ln in enumerate(lines)
+                      if any(ln == lb or ln.startswith(lb + " ") or ln.startswith(lb + "\t") or ln.startswith(lb + ":")
+                             for lb in _LABELS["ilan_no"])), len(lines))
+    found = [(i, m.group(1)) for i, ln in enumerate(lines) if (m := _LOCATION_LINE.search(ln))]
+    before = [f for f in found if f[0] < ilan_line]
+    crumb = next((m.group(1) for ln in lines if (m := _BREADCRUMB.search(ln))), None)
+    name = before[-1][1] if before else crumb or (found[0][1] if found else None)
+    if name:
+        out["neighbourhood"] = re.sub(r"\s+(Mh\.?|Mah\.?|Mahallesi)$", "", name.strip())
 
     site_unit = parse_tr_number(_field(lines, _LABELS["unit_price_site"]))
     calc = unit_price(out.get("price_tl"), out.get("area_m2"))
