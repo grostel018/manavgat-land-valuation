@@ -35,3 +35,6 @@ backgroundColor = "#1A2523"
 secondaryBackgroundColor = "#101817"
 textColor = "#E3ECEA"
 borderColor = "#2E3E3B"
+
+[client]
+toolbarMode = "minimal"  # no Deploy button: this form only runs on the collectors' laptops
