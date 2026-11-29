@@ -316,14 +316,19 @@ def parse_listing_text(text: str) -> dict:
     """
     lines = [re.sub(r"\s+", " ", ln.replace("\xa0", " ")).strip() for ln in (text or "").splitlines()]
     lines = [re.sub(r"^[*•\-–·]\s+", "", ln) for ln in lines]  # bullet points in descriptions
+    # Some browsers copy links as Markdown "[Side](https://...)": keep the URLs aside, keep only the link text
+    link_urls = [u for ln in lines for u in re.findall(r"\]\((https?://[^)\s]+)\)", ln)]
+    lines = [re.sub(r"\[([^\]]*)\]\((?:https?://[^)\s]*)\)", r"\1", ln).strip() for ln in lines]
     out: dict = {}
     unknown: list[str] = []
     warnings: list[str] = []
 
     url = next((m.group(0) for ln in lines if (m := re.match(r"https?://\S+", ln))), None)
+    ilan = _field(lines, _LABELS["ilan_no"]) or (ilan_no_from_url(url) if url else None)
+    if not url and ilan:  # no pasted address: use this listing's own link from the page (not other listings')
+        url = next((u.split("#")[0].split("?")[0] for u in link_urls if "/ilan/" in u and ilan in u), None)
     if url:
         out["url"] = url
-    ilan = _field(lines, _LABELS["ilan_no"]) or (ilan_no_from_url(url) if url else None)
     if ilan and re.fullmatch(r"\d{6,12}", ilan.strip()):
         out["ilan_no"] = ilan.strip()
 
