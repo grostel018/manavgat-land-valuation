@@ -99,7 +99,7 @@ def parse_tr_number(text: object, decimal: bool = False) -> float | None:
 _LATLON_PATTERNS = [
     re.compile(r"!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)"),  # Google Maps place URL (exact pin)
     re.compile(r"@(-?\d+\.\d+),(-?\d+\.\d+)"),  # Google Maps view URL
-    re.compile(r"(-?\d{1,2}\.\d+)\s*[,;\s]\s*(-?\d{1,3}\.\d+)"),  # "36.78, 31.44"
+    re.compile(r"(-?\d{1,2}\.\d+)\s*[,;:\s]\s*(-?\d{1,3}\.\d+)"),  # "36.78, 31.44" or TKGM's "36.7861 : 31.4120"
 ]
 
 

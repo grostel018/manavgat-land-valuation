@@ -42,6 +42,7 @@ def test_parse_tr_number_decimal_mode(text, expected):
     [
         ("36.7812, 31.4432", (36.7812, 31.4432)),
         ("36.7812 31.4432", (36.7812, 31.4432)),
+        ("36.7861 : 31.4120", (36.7861, 31.412)),  # TKGM Parsel Sorgu coordinate box
         ("https://www.google.com/maps/@36.7812,31.4432,15z", (36.7812, 31.4432)),
         ("https://www.google.com/maps/place/x/@36.70,31.40,15z/data=!3d36.7812!4d31.4432", (36.7812, 31.4432)),
         ("hello", None),
