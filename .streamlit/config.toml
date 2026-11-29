@@ -1,0 +1,37 @@
+# Look of the collection form (and later the web app).
+# Colours come from cadastral maps: survey teal for actions, TKGM parcel red for the current point (set in the map),
+# cool paper surfaces. One typeface, chosen for telling similar characters apart (1.291 vs 1,291; ı / i / ş).
+
+[theme]
+font = "Atkinson Hyperlegible Next:https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&display=swap"
+baseRadius = "small"
+showWidgetBorder = true
+showSidebarBorder = true
+
+[theme.light]
+primaryColor = "#0B6E69"
+backgroundColor = "#F7F9F8"
+secondaryBackgroundColor = "#EAF0EE"
+textColor = "#1C2B2A"
+borderColor = "#C5D3CF"
+linkColor = "#0B6E69"
+
+[theme.light.sidebar]
+backgroundColor = "#EAF0EE"
+secondaryBackgroundColor = "#F7F9F8"
+textColor = "#1C2B2A"
+borderColor = "#C5D3CF"
+
+[theme.dark]
+primaryColor = "#4FB8AE"
+backgroundColor = "#101817"
+secondaryBackgroundColor = "#1A2523"
+textColor = "#E3ECEA"
+borderColor = "#2E3E3B"
+linkColor = "#7FD1C8"
+
+[theme.dark.sidebar]
+backgroundColor = "#1A2523"
+secondaryBackgroundColor = "#101817"
+textColor = "#E3ECEA"
+borderColor = "#2E3E3B"
