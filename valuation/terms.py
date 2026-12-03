@@ -35,7 +35,8 @@ CATEGORIES: dict[str, dict[str, list[str]]] = {
         "Sports Area": ["Spor Alanı", "Sports"],
         "Special Use": ["Özel Kullanım", "Special Use"],
         "Protected Site": ["Sit Alanı", "Protected"],
-        "Other": ["Diğer", "Other"],
+        # "Arsa" as zoning only says "building land", without the use: grouped with the unspecified rest
+        "Other": ["Diğer", "Other", "Arsa"],
     },
     "title_deed": {
         "Separate Title": ["Müstakil Tapulu", "Müstakil Parsel", "Müstakil", "Detached Title Deed", "Separate"],
@@ -82,6 +83,17 @@ def categorize(kind: str, wording: object) -> str | None:
     starts = [(len(term), cat) for term, cat in pairs
               if len(term) >= 4 and key.startswith(term) and not key[len(term):len(term) + 1].isalnum()]
     return max(starts)[1] if starts else None
+
+
+_PLACE_SUFFIX = re.compile(r"\s+(mh\.?|mah\.?|mahallesi|mahalle|mevkii|mevki|mevkisi|köyü|koyu|köy)$", re.IGNORECASE)
+
+
+def place_name(name: object) -> str:
+    """Neighbourhood without "Mh." / "Mahallesi" / "Köyü" / "mevkii": "Gündoğdu mevkii" -> "Gündoğdu"."""
+    s = re.sub(r"\s+", " ", str(name or "")).strip()
+    while (stripped := _PLACE_SUFFIX.sub("", s)) != s:
+        s = stripped.strip()
+    return s
 
 
 def suggestions(kind: str, used: list[str] | None = None) -> list[str]:

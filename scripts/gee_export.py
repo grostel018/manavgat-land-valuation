@@ -31,6 +31,9 @@ EXPORT_CRS = "EPSG:32636"  # WGS 84 / UTM zone 36N, the projected CRS used for t
 REGION_BUFFER_M = 2000  # export a margin around the district so point buffers near the edge have data
 NODATA = -9999.0  # must match valuation/rasters.py
 CLOUD_SCORE_THRESHOLD = 0.60  # Cloud Score+ cs_cdf: keep pixels at least this clear
+TPI_RADIUS_M = 300.0  # Topographic Position Index neighbourhood
+FETCH_TILE = 2048  # pixels per side per computePixels request (float32: 16 MB, under Earth Engine's 48 MB limit)
+FETCH_WORKERS = 4  # tiles requested at the same time
 
 
 # ----------------------------------------------------------------------------- pure helpers (tested)
@@ -56,6 +59,21 @@ def composite_window(today: date, months: int = 6) -> tuple[str, str]:
     start_year = end.year + (start_month - 1) // 12
     start = end.replace(year=start_year, month=(start_month - 1) % 12 + 1)
     return start.isoformat(), end.isoformat()
+
+
+def tpi_from_elevation(dem, valid, radius_px: float):
+    """Topographic Position Index: elevation minus the mean elevation of the valid pixels within radius_px."""
+    import numpy as np
+    from scipy.signal import fftconvolve
+
+    r = int(radius_px)
+    dy, dx = np.mgrid[-r:r + 1, -r:r + 1]
+    disk = (dx ** 2 + dy ** 2 <= radius_px ** 2).astype(float)
+    values = np.where(valid, dem, 0.0)
+    total = fftconvolve(values, disk, mode="same")
+    count = fftconvolve(valid.astype(float), disk, mode="same")
+    mean = np.divide(total, count, out=np.full(dem.shape, np.nan), where=count > 0.5)
+    return np.where(valid, dem - mean, np.nan)
 
 
 # ----------------------------------------------------------------------------- Earth Engine
@@ -97,7 +115,8 @@ def s2_clear_median(ee, region, start: str, end: str):
     cs = ee.ImageCollection("GOOGLE/CLOUD_SCORE_PLUS/V1/S2_HARMONIZED")
     col = s2_collection(ee, region, start, end).linkCollection(cs, ["cs_cdf"])
     col = col.map(lambda img: img.updateMask(img.select("cs_cdf").gte(CLOUD_SCORE_THRESHOLD)))
-    return col.median().select(["B2", "B3", "B4", "B8", "B11"]).divide(10_000)  # reflectance 0..1
+    # B8A (narrow NIR, 20 m) is for NDMI: with B8 it would be exactly -NDBI
+    return col.median().select(["B2", "B3", "B4", "B8", "B8A", "B11"]).divide(10_000)  # reflectance 0..1
 
 
 def feature_layers(ee, region, today: date) -> list[dict]:
@@ -122,7 +141,6 @@ def feature_layers(ee, region, today: date) -> list[dict]:
 
     dem = ee.Image("NASA/NASADEM_HGT/001").select("elevation")
     aspect = ee.Terrain.aspect(dem).multiply(3.141592653589793 / 180)
-    tpi = dem.subtract(dem.focalMean(radius=300, kernelType="circle", units="meters"))
     roughness = dem.reduceNeighborhood(reducer=ee.Reducer.stdDev(), kernel=ee.Kernel.square(3, "pixels"))
     dem_meta = {"source": "NASADEM (NASA/NASADEM_HGT/001)", "date": "2000"}
     built_2020 = ee.Image("JRC/GHSL/P2023A/GHS_BUILT_S/2020").select("built_surface")
@@ -135,12 +153,13 @@ def feature_layers(ee, region, today: date) -> list[dict]:
          "description": "Normalized Difference Built-up Index (B11, B8)", **s2_meta},
         {"name": "mndwi", "image": s2.normalizedDifference(["B3", "B11"]), "scale": 20, "unit": "index (-1..1)",
          "description": "Modified Normalized Difference Water Index (B3, B11)", **s2_meta},
-        {"name": "ndmi", "image": s2.normalizedDifference(["B8", "B11"]), "scale": 20, "unit": "index (-1..1)",
-         "description": "Normalized Difference Moisture Index (B8, B11)", **s2_meta},
+        {"name": "ndmi", "image": s2.normalizedDifference(["B8A", "B11"]), "scale": 20, "unit": "index (-1..1)",
+         "description": "Normalized Difference Moisture Index (B8A, B11)", **s2_meta},
         {"name": "savi", "image": s2.expression("1.5 * (N - R) / (N + R + 0.5)", {"N": s2.select("B8"), "R": s2.select("B4")}),
          "scale": 20, "unit": "index", "description": "Soil-Adjusted Vegetation Index (L = 0.5)", **s2_meta},
         {"name": "evi", "image": s2.expression("2.5 * (N - R) / (N + 6 * R - 7.5 * B + 1)",
-                                               {"N": s2.select("B8"), "R": s2.select("B4"), "B": s2.select("B2")}),
+                                               {"N": s2.select("B8"), "R": s2.select("B4"), "B": s2.select("B2")})
+                                   .clamp(-1, 1),  # the denominator nears 0 over dark water: values up to +-200
          "scale": 20, "unit": "index", "description": "Enhanced Vegetation Index", **s2_meta},
         {"name": "bsi", "image": s2.expression("((S + R) - (N + B)) / ((S + R) + (N + B))",
                                                {"S": s2.select("B11"), "R": s2.select("B4"), "N": s2.select("B8"),
@@ -165,9 +184,8 @@ def feature_layers(ee, region, today: date) -> list[dict]:
          **dem_meta},
         {"name": "eastness", "image": aspect.sin(), "scale": 30, "unit": "-1..1",
          "description": "sin(aspect): 1 = east-facing, -1 = west-facing", **dem_meta},
-        {"name": "tpi", "image": tpi, "scale": 30, "unit": "m",
-         "description": "Topographic Position Index: elevation minus mean elevation within 300 m (+ ridge, - valley)",
-         **dem_meta},
+        # tpi is not exported: GEE's focalMean in metres gave a fully masked image (Dec 2026). `derive` computes it
+        # locally from elevation.tif instead (same definition).
         {"name": "roughness", "image": roughness, "scale": 30, "unit": "m",
          "description": "Terrain roughness: std. dev. of elevation in a 7 x 7 pixel window", **dem_meta},
         {"name": "land_cover", "image": ee.ImageCollection("ESA/WorldCover/v200").first().select("Map"),
@@ -279,6 +297,90 @@ def cmd_export(args) -> None:
           f"Google Drive/{DRIVE_FOLDER} into data/raw/gee/.")
 
 
+def cmd_fetch(args) -> None:
+    """Download layers straight from Earth Engine into data/raw/gee (no Google Drive step), tile by tile, on the
+    exact pixel grid of an already downloaded layer with the same resolution."""
+    import numpy as np
+    import rasterio
+
+    folder = Path(args.folder)
+    ee = init_ee()
+    _, region = district_geometry(ee)
+    layers = {lyr["name"]: lyr for lyr in feature_layers(ee, region, date.today())}
+    unknown = sorted(set(args.layers) - set(layers))
+    if unknown:
+        sys.exit(f"Unknown layer name(s): {', '.join(unknown)}. Choose from: {', '.join(layers)}")
+    meta = json.loads(METADATA_PATH.read_text(encoding="utf-8")) if METADATA_PATH.exists() else {}
+    saved = dict(meta.get("layers", {}))
+    for name in args.layers:
+        lyr = layers[name]
+        ref = next((p for p in sorted(folder.glob("*.tif")) if p.stem != name
+                    and abs(abs(rasterio.open(p).transform.a) - lyr["scale"]) < 0.01), None)
+        if ref is None:
+            sys.exit(f"No downloaded layer at {lyr['scale']} m in {folder} to copy the pixel grid from.")
+        with rasterio.open(ref) as src:
+            profile, t, height, width = src.profile, src.transform, src.height, src.width
+        is_lc = name == "land_cover"
+        image = (lyr["image"].unmask(0).toUint8() if is_lc else lyr["image"].unmask(NODATA).toFloat()).rename("v")
+        out = np.empty((height, width), dtype="uint8" if is_lc else "float32")
+        tiles = [(r, c) for r in range(0, height, FETCH_TILE) for c in range(0, width, FETCH_TILE)]
+
+        def fetch_tile(rc):
+            r, c = rc
+            h, w = min(FETCH_TILE, height - r), min(FETCH_TILE, width - c)
+            grid = {"dimensions": {"width": w, "height": h}, "crsCode": EXPORT_CRS,
+                    "affineTransform": {"scaleX": t.a, "shearX": t.b, "translateX": t.c + c * t.a,
+                                        "shearY": t.d, "scaleY": t.e, "translateY": t.f + r * t.e}}
+            out[r:r + h, c:c + w] = ee.data.computePixels(
+                {"expression": image, "fileFormat": "NUMPY_NDARRAY", "grid": grid})["v"]
+
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(FETCH_WORKERS) as pool:  # Earth Engine computes several tiles at once
+            for i, _ in enumerate(pool.map(fetch_tile, tiles), 1):
+                print(f"  {name}: tile {i}/{len(tiles)}", flush=True)
+        profile.update(dtype=out.dtype.name, nodata=0 if is_lc else NODATA, compress="deflate", count=1)
+        with rasterio.open(folder / f"{name}.tif", "w", **profile) as dst:
+            dst.write(out, 1)
+        saved[name] = {k: v for k, v in lyr.items() if k != "image"} | {
+            "resolution_m": lyr["scale"], "crs": EXPORT_CRS, "file": f"data/raw/gee/{name}.tif",
+            "exported_on": date.today().isoformat(), "download": "Earth Engine computePixels (scripts/gee_export.py fetch)"}
+        print(f"  {name}: saved {folder / (name + '.tif')} ({width} x {height} pixels from {ref.name}'s grid)")
+    write_metadata({"layers": saved})
+
+
+def cmd_derive(args) -> None:
+    """Layers computed locally from downloaded ones (no Earth Engine): tpi.tif from elevation.tif."""
+    import numpy as np
+    import rasterio
+
+    folder = Path(args.folder)
+    src_path = folder / "elevation.tif"
+    if not src_path.exists():
+        sys.exit(f"{src_path} not found: download the GEE layers into {folder} first.")
+    with rasterio.open(src_path) as src:
+        dem = src.read(1).astype("float64")
+        profile = src.profile
+        valid = np.isfinite(dem) & (dem != (src.nodata if src.nodata is not None else NODATA))
+        pixel = abs(src.transform.a)
+    tpi = tpi_from_elevation(dem, valid, TPI_RADIUS_M / pixel)
+    profile.update(dtype="float32", nodata=NODATA, compress="deflate")
+    with rasterio.open(folder / "tpi.tif", "w", **profile) as dst:
+        dst.write(np.where(np.isfinite(tpi), tpi, NODATA).astype("float32"), 1)
+    meta = json.loads(METADATA_PATH.read_text(encoding="utf-8")) if METADATA_PATH.exists() else {}
+    layers = meta.get("layers", {})
+    elev = layers.get("elevation", {})
+    layers["tpi"] = {"name": "tpi", "scale": elev.get("scale", 30), "resolution_m": elev.get("resolution_m", 30),
+                     "unit": "m", "crs": EXPORT_CRS, "file": "data/raw/gee/tpi.tif",
+                     "description": f"Topographic Position Index: elevation minus mean elevation within "
+                                    f"{TPI_RADIUS_M:.0f} m (+ ridge, - valley), computed locally from elevation.tif",
+                     "source": elev.get("source", "NASADEM (NASA/NASADEM_HGT/001)"), "date": elev.get("date", "2000"),
+                     "derived_on": date.today().isoformat()}
+    write_metadata({"layers": layers})
+    ok = np.isfinite(tpi)
+    print(f"Saved {folder / 'tpi.tif'}: {ok.mean():.1%} valid, {np.nanmin(tpi):.1f} to {np.nanmax(tpi):.1f} m")
+
+
 def cmd_status(_args) -> None:
     ee = init_ee()
     tasks = [t for t in ee.batch.Task.list() if t.config.get("description", "").startswith(("cme434_", "s2_rgb_"))]
@@ -301,6 +403,13 @@ def main() -> None:
     p.add_argument("--only", nargs="+", help="export only these layer names")
     p.set_defaults(func=cmd_export)
     sub.add_parser("status", help="show export task status").set_defaults(func=cmd_status)
+    p = sub.add_parser("fetch", help="download layers straight from Earth Engine into data/raw/gee (no Drive)")
+    p.add_argument("layers", nargs="+", help="layer names, e.g. ndmi")
+    p.add_argument("--folder", default=str(ROOT / "data" / "raw" / "gee"), help="folder with the GeoTIFFs")
+    p.set_defaults(func=cmd_fetch)
+    p = sub.add_parser("derive", help="compute tpi.tif locally from the downloaded elevation.tif (no GEE)")
+    p.add_argument("--folder", default=str(ROOT / "data" / "raw" / "gee"), help="folder with the GeoTIFFs")
+    p.set_defaults(func=cmd_derive)
     args = parser.parse_args()
     args.func(args)
 

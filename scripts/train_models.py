@@ -114,7 +114,8 @@ def main() -> None:
     ap.add_argument("--model-path", type=Path, default=MODEL_PATH)
     ap.add_argument("--block-m", type=float, default=BLOCK_M, help=f"spatial CV block size (default {BLOCK_M:.0f} m)")
     ap.add_argument("--n-iter", type=int, default=N_ITER, help="randomized-search candidates per tuning")
-    ap.add_argument("--keep-shared-title", action="store_true", help="also train on shared-title listings")
+    ap.add_argument("--drop-shared-title", action="store_true",
+                    help="train on separate-title listings only (default: keep them, minus shares under 150 m²)")
     ap.add_argument("--drop-outliers", action="store_true", help="exclude flagged price outliers")
     ap.add_argument("--skip-quick", action="store_true", help="skip the many-model quick comparison")
     args = ap.parse_args()
@@ -126,7 +127,7 @@ def main() -> None:
 
     if not args.regression.exists():
         sys.exit(f"{args.regression} not found. Run scripts/build_dataset.py first.")
-    df, info = training_frame(pd.read_csv(args.regression), drop_shared_title=not args.keep_shared_title,
+    df, info = training_frame(pd.read_csv(args.regression), drop_shared_title=args.drop_shared_title,
                               drop_outliers=args.drop_outliers)
     numeric, categorical = usable_features(df)
     groups = block_ids(df.x, df.y, args.block_m)
@@ -186,6 +187,7 @@ def main() -> None:
         "scores are on the TL/m² scale unless marked (log).", "",
         f"* Training rows: {info['rows_used']} of {info['rows_in']} "
         f"(excluded: {info.get('excluded_shared_title', 0)} shared-title, "
+        f"{info.get('excluded_small_shares', 0)} shared plots under 150 m², "
         f"{info.get('excluded_price_outliers', 0)} price outliers).",
         f"* Features used: {info['features_used']} ({', '.join(numeric + categorical)}).",
         f"* Validation: spatial block cross-validation with {args.block_m / 1000:g} km blocks "

@@ -14,7 +14,7 @@ import pandas as pd
 
 from valuation.features import DISTANCE_COLUMNS, PROJECTED_CRS, DistanceLayers, to_projected
 from valuation.listings import COLUMNS, PRIVATE_COLUMNS, SITE_FIELDS
-from valuation.terms import SHARED_TITLE, categorize
+from valuation.terms import SHARED_TITLE, categorize, fold, place_name
 from valuation.rasters import RASTER_COLUMNS, RasterLayers
 
 TARGET = "unit_tl_m2"
@@ -30,12 +30,57 @@ VALUE_POINT_COLUMNS = [
     TARGET, "zoning", "far", "max_height_m", "title_deed", "shared_title", "listed_by", "neighbourhood",
     "location_precision", "price_outlier",
 ]
-REGRESSION_COLUMNS = ["point_id", "x", "y", TARGET, LOG_TARGET,
+# value_points.gpkg / .shp hold "points with all attributes" (brief): the listing details plus every feature
+POINT_COLUMNS = [*VALUE_POINT_COLUMNS, LOG_TARGET, *[c for c in FEATURES if c not in VALUE_POINT_COLUMNS]]
+# Brief order: ilan_no, latitude, longitude, x, y, unit_tl_m2, features. ilan_no is private, so build() leaves it
+# out and scripts/build_dataset.py adds it only to the private copy (regression_dataset.csv, git-ignored).
+REGRESSION_COLUMNS = ["point_id", "latitude", "longitude", "x", "y", TARGET, LOG_TARGET,
                       *[c for c in FEATURES if c not in ("x", "y")], *FLAGS]
 PRIVATE_INDEX_COLUMNS = ["point_id", "ilan_no", "url", "block_no", "parcel_no", "collector", "collected_on", "notes"]
 OUTLIER_IQR_FACTOR = 1.5  # Tukey fence on log unit price; flagged, not dropped (the model step decides)
 
-assert not set(PRIVATE_COLUMNS) & (set(VALUE_POINT_COLUMNS) | set(REGRESSION_COLUMNS))
+assert not set(PRIVATE_COLUMNS) & (set(POINT_COLUMNS) | set(REGRESSION_COLUMNS))
+
+# Shapefile field names have at most 10 characters: long column names get a fixed short name (data_dictionary.md
+# lists them), so the .shp and the .gpkg hold the same values under predictable names.
+SHAPEFILE_NAMES = {
+    "longitude": "lon", "latitude": "lat", "listing_date": "list_date", "collected_on": "collected",
+    "max_height_m": "max_hgt_m", "shared_title": "shared_tit", "neighbourhood": "neighbour",
+    "location_precision": "loc_prec", "price_outlier": "outlier", LOG_TARGET: "log_unit", "log_area_m2": "log_area",
+    "listing_age_days": "age_days", "dist_city_centre_m": "d_centre", "dist_main_road_m": "d_road",
+    "dist_public_transport_m": "d_transp", "dist_school_m": "d_school", "dist_hospital_m": "d_hospital",
+    "dist_park_m": "d_park", "dist_coast_m": "d_coast", "dist_river_m": "d_river", "dist_hotel_m": "d_hotel",
+    "s1_vv_vh_ratio_db": "s1_ratio", "night_lights": "night_lt", "elevation_m": "elev_m", "roughness_m": "rough_m",
+    "built_share": "built_shr", "built_change": "built_chg", "lc_built_share": "lc_built",
+    "lc_vegetation_share": "lc_veg", "lc_cropland_share": "lc_crop", "lisa_cluster": "lisa_clust",
+}
+
+
+def shapefile_names(columns) -> dict[str, str]:
+    """Column -> unique Shapefile field name (max 10 characters)."""
+    out, used = {}, set()
+    for c in columns:
+        name = SHAPEFILE_NAMES.get(c, c)[:10]
+        base, i = name, 1
+        while name.lower() in used:  # Shapefile names are case-insensitive
+            suffix = str(i)
+            name, i = base[:10 - len(suffix)] + suffix, i + 1
+        used.add(name.lower())
+        out[c] = name
+    return out
+
+
+def shapefile_frame(points):
+    """value_points ready for ESRI Shapefile: short names, dates as text, true/false as 1/0."""
+    gdf = points.copy()
+    for c in gdf.columns:
+        if c == gdf.geometry.name:
+            continue
+        if pd.api.types.is_datetime64_any_dtype(gdf[c]):
+            gdf[c] = gdf[c].dt.strftime("%Y-%m-%d").fillna("")
+        elif pd.api.types.is_bool_dtype(gdf[c]):
+            gdf[c] = gdf[c].astype(int)
+    return gdf.rename(columns={c: n for c, n in shapefile_names(gdf.columns.drop(gdf.geometry.name)).items()})
 
 
 def _truthy(v) -> bool:
@@ -54,6 +99,15 @@ def clean_listings(rows: list[dict]) -> tuple[pd.DataFrame, dict]:
     for col in ("ilan_no", "url", "source", *SITE_FIELDS, "neighbourhood", "block_no", "parcel_no",
                 "location_precision", "collector", "notes"):
         df[col] = df[col].fillna("").astype(str).str.strip()
+    # One name per neighbourhood: "Gündoğdu mevkii" / "Gündoğdu Mh." / "gündoğdu" -> the most used spelling
+    raw_names = df["neighbourhood"]
+    df["neighbourhood"] = raw_names.map(place_name)
+    keys = df["neighbourhood"].map(fold)
+    spelling = (df[df["neighbourhood"] != ""].groupby(keys)["neighbourhood"]
+                .agg(lambda s: s.value_counts().index[0]))
+    df["neighbourhood"] = [spelling.get(k, n) for k, n in zip(keys, df["neighbourhood"])]
+    report["merged_neighbourhood_names"] = {old: new for old, new in sorted(set(zip(raw_names, df["neighbourhood"])))
+                                            if old != new}
     # Site wording -> English model category (valuation/terms.py). Unknown wording is kept visible, not guessed.
     report["unmapped_wording"] = {}
     for site_col, kind in SITE_FIELDS.items():
@@ -114,7 +168,7 @@ def build(rows: list[dict], distances: DistanceLayers, rasters: RasterLayers):
     report["missing_raster_layers"] = rasters.missing
     report["empty_feature_columns"] = [c for c in FEATURES if c in df and df[c].isna().all()]
 
-    points = gpd.GeoDataFrame(df[VALUE_POINT_COLUMNS].copy(), geometry=gpd.points_from_xy(df["x"], df["y"]),
+    points = gpd.GeoDataFrame(df[POINT_COLUMNS].copy(), geometry=gpd.points_from_xy(df["x"], df["y"]),
                               crs=PROJECTED_CRS)
     regression = df[REGRESSION_COLUMNS].copy()
     private = df[PRIVATE_INDEX_COLUMNS].copy()

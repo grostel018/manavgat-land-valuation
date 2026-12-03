@@ -5,7 +5,7 @@ from shapely.geometry import Point
 from valuation.dataset import (
     FEATURES,
     REGRESSION_COLUMNS,
-    VALUE_POINT_COLUMNS,
+    POINT_COLUMNS,
     build,
     clean_listings,
     location_features,
@@ -61,7 +61,7 @@ def test_location_features_same_for_any_location():
 def test_build_outputs_have_no_private_fields():
     d, r = _layers()
     points, regression, private, rep = build([_row("1"), _row("2", lat=36.79)], d, r)
-    assert list(points.columns[:-1]) == VALUE_POINT_COLUMNS and list(regression.columns) == REGRESSION_COLUMNS
+    assert list(points.columns[:-1]) == POINT_COLUMNS and list(regression.columns) == REGRESSION_COLUMNS
     for frame in (points, regression):
         assert not set(PRIVATE_COLUMNS) & set(frame.columns)
         assert not frame.astype(str).apply(lambda c: c.str.contains("secret|https://")).any(axis=None)
@@ -89,3 +89,29 @@ def test_site_wording_is_grouped_and_unknown_wording_reported():
     assert by.zoning["1"] == "Tourism + Commercial" and by.listed_by["1"] == "Owner"
     assert by.zoning["2"] == "Unmapped" and rep["unmapped_wording"] == {"zoning": ["Kat Karşılığı"]}
     assert by.title_deed["1"] == "Separate Title"
+
+
+def test_shapefile_names_are_short_unique_and_cover_every_column():
+    from valuation.dataset import POINT_COLUMNS, shapefile_names
+
+    names = shapefile_names([*POINT_COLUMNS, "lisa_I", "lisa_p", "lisa_cluster"])
+    assert all(len(n) <= 10 for n in names.values())
+    assert len({n.lower() for n in names.values()}) == len(names)
+
+
+def test_value_points_write_as_shapefile_with_all_attributes(tmp_path):
+    import geopandas as gpd
+
+    from valuation.dataset import shapefile_frame, shapefile_names
+
+    d, r = _layers()
+    points, regression, _, _ = build([_row("1"), _row("2", lat=36.79)], d, r)
+    assert set(FEATURES) <= set(points.columns)  # "points with all attributes"
+    assert {"latitude", "longitude"} <= set(regression.columns)
+    path = tmp_path / "value_points.shp"
+    shapefile_frame(points).to_file(path, driver="ESRI Shapefile", encoding="utf-8")
+    back = gpd.read_file(path)
+    names = shapefile_names(points.columns.drop("geometry"))
+    assert list(back.columns.drop("geometry")) == list(names.values())
+    assert back[names["listing_date"]].tolist() == ["2026-11-20", "2026-11-20"]
+    assert back[names["unit_tl_m2"]].tolist() == [2000.0, 2000.0]

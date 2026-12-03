@@ -164,3 +164,95 @@ def test_reference_parcel_log_area_matches_area():
 def test_one_spatial_block_gives_a_clear_error():
     with pytest.raises(ValueError, match="at least 2 blocks"):
         outer_folds(np.zeros(10))
+
+
+# ----------------------------------------------------------------------------- clean-up of names and wording
+@pytest.mark.parametrize("raw, expected", [("Gündoğdu mevkii", "Gündoğdu"), ("Kızılot Mh.", "Kızılot"),
+                                          ("Side Mahallesi", "Side"), ("Hocalar Köyü", "Hocalar"),
+                                          ("Side", "Side")])
+def test_place_name_drops_suffixes(raw, expected):
+    from valuation.terms import place_name
+
+    assert place_name(raw) == expected
+
+
+def test_neighbourhood_variants_are_merged_at_build():
+    rows = [_row("1", "2026-11-01"), _row("2", "2026-11-01"), _row("3", "2026-11-01")]
+    rows[0]["neighbourhood"], rows[1]["neighbourhood"], rows[2]["neighbourhood"] = (
+        "Gündoğdu", "Gündoğdu", "Gündoğdu mevkii")
+    df, rep = clean_listings(rows)
+    assert set(df["neighbourhood"]) == {"Gündoğdu"}
+    assert rep["merged_neighbourhood_names"] == {"Gündoğdu mevkii": "Gündoğdu"}
+
+
+def test_arsa_zoning_is_grouped():
+    assert categorize("zoning", "ARSA") == "Other"
+
+
+# ----------------------------------------------------------------------------- corrections layer
+def test_month_typo_and_missing_location_are_suggested_and_applied():
+    from valuation.cleaning import apply_corrections, suggest_corrections
+
+    rows = [{"ilan_no": "1", "listing_date": "2026-01-02", "collected_on": "2026-12-02", "neighbourhood": "Çavuşköy",
+             "latitude": "", "longitude": "", "location_precision": ""},
+            {"ilan_no": "2", "listing_date": "2026-10-15", "collected_on": "2026-12-02", "neighbourhood": "Side",
+             "latitude": "36.7", "longitude": "31.4", "location_precision": "exact"}]
+    places = {"cavus": ("Çavuş", 36.71, 31.61)}
+    fixes = suggest_corrections(rows, places)
+    assert {(c.ilan_no, c.column, c.new_value) for c in fixes} == {
+        ("1", "listing_date", "2026-12-02"), ("1", "latitude", "36.710000"), ("1", "longitude", "31.610000"),
+        ("1", "location_precision", "neighbourhood")}  # a real October date is left alone
+    fixed, rep = apply_corrections(rows, fixes)
+    assert fixed[0]["listing_date"] == "2026-12-02" and rep["applied"] == 4
+    assert rows[0]["listing_date"] == "2026-01-02"  # the collector's data itself is not changed
+    assert suggest_corrections(rows, places, existing=fixes) == []  # not suggested twice
+
+
+def test_correction_is_skipped_when_the_listing_changed_since():
+    from valuation.cleaning import Correction, apply_corrections
+
+    rows = [{"ilan_no": "1", "listing_date": "2026-11-20"}]  # the collector fixed it differently in the form
+    fixed, rep = apply_corrections(rows, [Correction("1", "listing_date", "2026-01-02", "2026-12-02", "typo"),
+                                          Correction("1", "exclude", "", "true", "not land")])
+    assert rep["applied"] == 0 and rep["stale"] and fixed == [] and rep["excluded"] == ["1"]
+
+
+def test_form_warns_about_an_old_listing_date():
+    res = validate(_record(listing_date=date(2026, 1, 1)), [], boundary=None, today=date(2026, 12, 2))
+    assert any("Check the month" in w for w in res.warnings)
+
+
+# ----------------------------------------------------------------------------- GEE layer checks
+def test_tpi_is_elevation_minus_the_local_mean():
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("gee_export", Path(__file__).parent.parent / "scripts" / "gee_export.py")
+    gee = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gee)
+    dem = np.full((41, 41), 100.0)
+    dem[20, 20] = 150.0  # a peak on flat land
+    tpi = gee.tpi_from_elevation(dem, np.ones_like(dem, bool), radius_px=10)
+    assert tpi[20, 20] > 45 and abs(tpi[0, 0]) < 1e-6  # the peak stands out; far away it is flat
+
+
+def test_index_values_outside_minus_one_to_one_are_no_data():
+    from affine import Affine
+
+    from valuation.rasters import Raster
+
+    data = np.array([[0.3, -228.0], [0.5, 0.1]])
+    r = Raster(data, Affine(20, 0, 0, 0, -20, 40), nodata=-9999.0, valid_range=(-1, 1))
+    assert r.valid.tolist() == [[True, False], [True, True]]
+
+
+def test_an_empty_layer_file_counts_as_missing(tmp_path):
+    import rasterio
+    from rasterio.transform import from_origin
+
+    from valuation.rasters import RasterLayers
+
+    with rasterio.open(tmp_path / "tpi.tif", "w", driver="GTiff", height=3, width=3, count=1, dtype="float32",
+                       crs="EPSG:32636", transform=from_origin(0, 60, 20, 20), nodata=-9999.0) as dst:
+        dst.write(np.full((1, 3, 3), -9999.0, dtype="float32"))
+    assert "tpi" in RasterLayers.load(tmp_path).missing

@@ -33,6 +33,15 @@ Listings are saved to `data/listings/listings_<collector>.csv` and shared throug
 
 **Full step-by-step instructions for collectors: [docs/COLLECTOR_GUIDE.md](docs/COLLECTOR_GUIDE.md).**
 
+## Checking and cleaning the listings
+
+```powershell
+.venv\Scripts\python scripts/check_listings.py           # progress, pace, problems, suggested fixes
+.venv\Scripts\python scripts/check_listings.py --write   # also add the suggested fixes to the corrections file
+```
+
+The collectors' CSVs are never edited by the cleaning step (each laptop writes only its own file). Fixes go to `data/cleaning/corrections.csv`, one line per change with the old value, the new value and the reason, and `build_dataset.py` applies them. A fix is skipped (and reported) if the listing was changed in the form since, so nothing is overwritten blindly. The script suggests the fixes it can estimate safely: a month typed wrong (e.g. 01.01 for 01.12) and a missing location (the centre of the listing's village, `location_precision = neighbourhood`). Other fixes can be added by hand; `exclude` with `true` leaves a listing out.
+
 ## Remote-sensing layers (Google Earth Engine, run once)
 
 Google Earth Engine is used only while building the dataset. The hosted app reads the downloaded GeoTIFFs and never calls GEE.
@@ -44,7 +53,13 @@ Google Earth Engine is used only while building the dataset. The hosted app read
 .venv\Scripts\python scripts/gee_export.py status   # wait until all are COMPLETED
 ```
 
-Then download the GeoTIFFs from Google Drive into `data/raw/gee/`. Sources, dates and resolutions are recorded in `data/gee/layers.json`.
+Then download the GeoTIFFs from Google Drive into `data/raw/gee/` (the `.tif` files directly in that folder) and compute the layer made locally:
+
+```powershell
+.venv\Scripts\python scripts/gee_export.py derive   # tpi.tif from elevation.tif (GEE's own TPI came out empty)
+```
+
+`build_dataset.py` treats a layer file with no valid pixel as missing, and spectral-index pixels outside -1..1 (EVI over dark water) as no data. Sources, dates and resolutions are recorded in `data/gee/layers.json`.
 
 | Layer | Source | Resolution |
 |---|---|---|
@@ -98,8 +113,9 @@ This reads every `data/listings/listings_<collector>.csv` and runs four steps:
 
 | Output | Contents |
 |---|---|
-| `data/processed/value_points.gpkg` / `.geojson` / `.csv` | One point per listing, with LISA cluster |
-| `data/processed/regression_dataset.csv` | Target, 40 candidate features, x/y, flags |
+| `data/processed/value_points.gpkg` / `.shp` / `.geojson` / `.csv` | One point per listing with all attributes (listing details, features, LISA cluster). The `.shp` uses short field names, listed in the data dictionary |
+| `data/processed/regression_dataset.csv` | The brief's layout: `ilan_no`, latitude/longitude, x/y, target, 40 candidate features, flags. **Private** (has İlan No): report only |
+| `data/processed/regression_dataset_public.csv` | The same without `ilan_no`, for the public repository |
 | `data/processed/spatial_autocorrelation.json` | Moran's I, p-value, cluster counts |
 | `docs/data_dictionary.md` | Every column with unit, source, date and resolution |
 | `docs/figures/lisa_clusters.png` | LISA cluster map |
@@ -122,7 +138,7 @@ The public outputs never contain listing numbers, URLs, notes or collector names
   - a quick comparison of about 15 regressors with default settings, using the same spatial cross-validation.
 - **Best model:** tuned again on all rows, then saved to `models/valuation_model.joblib`. The file holds the model, its feature list, an 80 % price range taken from the cross-validation errors, and a reference parcel.
 - **Explanation:** SHAP values for the best tree model.
-- **Excluded by default:** shared-title listings (`--keep-shared-title` puts them back). Use `--drop-outliers` to also remove the flagged price outliers.
+- **Excluded by default:** only shared-title plots under 150 m² (shares of a bigger parcel, about 10× the usual TL/m²). Other shared-title listings are kept, with title deed as a feature: in a spatial-CV test on 160 listings (4 Dec) they improved accuracy on separate-title parcels. `--drop-shared-title` trains on separate titles only; `--drop-outliers` also removes the flagged price outliers.
 
 | Output | Contents |
 |---|---|

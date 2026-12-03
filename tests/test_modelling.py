@@ -45,12 +45,14 @@ def test_blocks_group_nearby_points_and_folds_never_share_a_block():
         assert not set(groups[train]) & set(groups[test])
 
 
-def test_training_frame_drops_shared_title_by_default():
+def test_training_frame_keeps_shared_title_but_drops_tiny_shares():
     df = _frame(20)
     df.loc[:4, "shared_title"] = "True"
+    df.loc[0, "area_m2"] = 40.0  # a 40 m² share of a bigger parcel
     used, info = training_frame(df)
+    assert len(used) == 19 and info["excluded_small_shares"] == 1
+    used, info = training_frame(df, drop_shared_title=True)
     assert len(used) == 15 and info["excluded_shared_title"] == 5
-    assert len(training_frame(df, drop_shared_title=False)[0]) == 20
 
 
 def test_usable_features_skip_empty_columns():

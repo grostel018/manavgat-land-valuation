@@ -21,6 +21,8 @@ RASTER_DIR = ROOT / "data" / "raw" / "gee"
 BUFFER_M = 250.0
 NODATA = -9999.0  # written by gee_export.py for float layers; land cover uses 0 (not a WorldCover class)
 CHUNK = 2000  # points per gather step, keeps memory flat for the prediction grid
+INDEX_LAYERS = {"ndvi", "ndbi", "mndwi", "ndmi", "savi", "evi", "bsi"}  # spectral indices: valid only within -1..1
+INDEX_RANGE = (-1.0, 1.0)
 
 # layer name (= file stem in RASTER_DIR) -> output column and description for the data dictionary
 RASTER_LAYERS: dict[str, dict] = {
@@ -67,24 +69,26 @@ def disk_offsets(radius_m: float, pixel_m: float) -> tuple[np.ndarray, np.ndarra
 class Raster:
     """One single-band raster held in memory with its affine transform."""
 
-    def __init__(self, data: np.ndarray, transform, nodata=None):
+    def __init__(self, data: np.ndarray, transform, nodata=None, valid_range: tuple[float, float] | None = None):
         self.data, self.transform = data, transform
         self.pixel_m = float(abs(transform.a))
         self.valid = np.ones(data.shape, bool) if nodata is None else data != nodata
         if np.issubdtype(data.dtype, np.floating):
             self.valid &= np.isfinite(data)
+        if valid_range is not None:  # e.g. EVI's +-200 over dark water: an artefact, not a value
+            self.valid &= (data >= valid_range[0]) & (data <= valid_range[1])
 
     @classmethod
-    def open(cls, path: Path, nodata=NODATA) -> "Raster":
+    def open(cls, path: Path, nodata=NODATA, valid_range=None) -> "Raster":
         import rasterio
 
         with rasterio.open(path) as src:
             if src.crs is None or src.crs.to_string() != PROJECTED_CRS:
                 raise ValueError(f"{Path(path).name} must be in {PROJECTED_CRS} (found {src.crs}).")
-            return cls(src.read(1), src.transform, src.nodata if src.nodata is not None else nodata)
+            return cls(src.read(1), src.transform, src.nodata if src.nodata is not None else nodata, valid_range)
 
     @classmethod
-    def open_tiles(cls, paths: list[Path], nodata=NODATA) -> "Raster":
+    def open_tiles(cls, paths: list[Path], nodata=NODATA, valid_range=None) -> "Raster":
         import rasterio
         from rasterio.merge import merge
 
@@ -96,7 +100,7 @@ class Raster:
         finally:
             for s in srcs:
                 s.close()
-        return cls(mosaic[0], transform, nodata)
+        return cls(mosaic[0], transform, nodata, valid_range)
 
     def _gather(self, x, y, radius_m: float):
         """(values, valid) arrays of shape (n_points, n_pixels_in_disk)."""
@@ -155,10 +159,15 @@ class RasterLayers:
             nodata = 0 if spec.get("categorical") else NODATA
             path = Path(folder) / f"{name}.tif"
             tiles = sorted(Path(folder).glob(f"{name}-*.tif"))  # large Drive exports are split into tiles
+            valid_range = INDEX_RANGE if name in INDEX_LAYERS else None
             if path.exists():
-                rasters[name] = Raster.open(path, nodata=nodata)
+                raster = Raster.open(path, nodata=nodata, valid_range=valid_range)
             elif tiles:
-                rasters[name] = Raster.open_tiles(tiles, nodata=nodata)
+                raster = Raster.open_tiles(tiles, nodata=nodata, valid_range=valid_range)
+            else:
+                continue
+            if raster.valid.any():  # a fully empty file (a failed export) counts as missing, not as data
+                rasters[name] = raster
         return cls(rasters)
 
     def sample(self, x, y, radius_m: float = BUFFER_M) -> pd.DataFrame:

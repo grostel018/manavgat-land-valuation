@@ -208,6 +208,9 @@ def validate(record: dict, existing: list[dict], boundary=None, today: date | No
         res.errors.append("Listing date is required.")
     elif listing_date > today:
         res.errors.append("Listing date cannot be in the future.")
+    elif (today - listing_date).days > 180:
+        res.warnings.append(f"Listing date {listing_date:%d.%m.%Y} is more than 6 months ago. Check the month "
+                            "(e.g. 01.01 typed instead of 01.12).")
 
     price, area = record.get("price_tl"), record.get("area_m2")
     if not price or price <= 0:

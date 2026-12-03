@@ -35,11 +35,18 @@ N_OUTER, N_INNER, N_ITER = 5, 3, 25
 SEED = 42
 CATEGORICAL = [*AD_CATEGORICAL, "land_cover"]  # land cover is a class code, not a number
 EXTRAPOLATION_MARGIN = 0.10
+SMALL_SHARE_M2 = 150.0  # shared-title plots below this are shares of a bigger parcel: left out of training
 
 
 # ----------------------------------------------------------------------------- data
-def training_frame(regression: pd.DataFrame, drop_shared_title: bool = True, drop_outliers: bool = False):
-    """Rows used for training, plus a note of what was excluded and why."""
+def training_frame(regression: pd.DataFrame, drop_shared_title: bool = False, drop_outliers: bool = False,
+                   min_share_m2: float = SMALL_SHARE_M2):
+    """Rows used for training, plus a note of what was excluded and why.
+
+    Shared-title listings are kept by default (title deed is a model feature): on the 160 listings of 4 Dec they
+    improved spatial-CV accuracy on separate-title parcels. Only tiny shares (< min_share_m2) are dropped: their
+    price per m² is that of a fraction of a bigger parcel (about 10x the others) and it broke the linear models.
+    """
     df = regression.copy()
     for col in ("shared_title", "price_outlier"):
         df[col] = df[col].astype(str).str.lower().isin(["true", "1"])
@@ -47,6 +54,10 @@ def training_frame(regression: pd.DataFrame, drop_shared_title: bool = True, dro
     if drop_shared_title:
         info["excluded_shared_title"] = int(df.shared_title.sum())
         df = df[~df.shared_title]
+    elif min_share_m2:
+        small = df.shared_title & (df["area_m2"] < min_share_m2)
+        info["excluded_small_shares"] = int(small.sum())
+        df = df[~small]
     if drop_outliers:
         info["excluded_price_outliers"] = int(df.price_outlier.sum())
         df = df[~df.price_outlier]

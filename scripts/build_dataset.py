@@ -5,10 +5,12 @@
 Reads every listings_<collector>.csv in the private data folder (settings.toml), adds the location features
 (OSM distances + GEE buffer features) and writes:
 
-    data/processed/value_points.gpkg        layer value_points, EPSG:32636 (with LISA clusters)
+    data/processed/value_points.gpkg        layer value_points, EPSG:32636, all attributes (with LISA clusters)
+    data/processed/value_points.shp         same, as ESRI Shapefile (short field names, see data_dictionary.md)
     data/processed/value_points.geojson     same points, EPSG:4326
     data/processed/value_points.csv         same, as a table with longitude/latitude
-    data/processed/regression_dataset.csv   target + features + x/y, one row per listing
+    data/processed/regression_dataset.csv   ilan_no, lat/lon, x/y, target, features (brief layout; PRIVATE: İlan No)
+    data/processed/regression_dataset_public.csv   the same without ilan_no, for the public repository
     data/processed/spatial_autocorrelation.json   Moran's I and LISA cluster counts
     data/processed/build_report.json        row counts, dropped rows, missing layers
     docs/figures/lisa_clusters.png          LISA cluster map for the report
@@ -28,13 +30,17 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from valuation import storage  # noqa: E402
+from valuation.cleaning import apply_corrections, load_corrections  # noqa: E402
 from valuation.dataset import (  # noqa: E402
     AD_CATEGORICAL,
     AD_NUMERIC,
     FEATURES,
     LOG_TARGET,
     TARGET,
+    POINT_COLUMNS,
     build,
+    shapefile_frame,
+    shapefile_names,
     spatial_autocorrelation,
 )
 from valuation.features import DISTANCE_LAYERS, OSM_GPKG, DistanceLayers  # noqa: E402
@@ -42,9 +48,21 @@ from valuation.rasters import BUFFER_M, LAND_COVER_SHARES, RASTER_DIR, RASTER_LA
 
 BOUNDARY_PATH = ROOT / "data" / "boundary" / "manavgat.geojson"
 MIN_POINTS_FOR_MORAN = 10
+SHAPEFILE_PARTS = {".shp", ".shx", ".dbf", ".prj", ".cpg"}
+LISA_COLUMNS = ["lisa_I", "lisa_p", "lisa_cluster"]
 
 AD_DICTIONARY = {
-    TARGET: ("TL/m²", "Asking price per m² = price_tl / area_m2 (model target)"),
+    "point_id": ("id", "Listing point id (P0001 ...), the public key of every output"),
+    "ilan_no": ("id", "Listing number (İlan No). PRIVATE: only in regression_dataset.csv and the private index, "
+                      "never in the public files"),
+    "latitude": ("degrees", "Parcel location, WGS 84 (EPSG:4326)"),
+    "longitude": ("degrees", "Parcel location, WGS 84 (EPSG:4326)"),
+    "source": ("text", "Listing website"),
+    "listing_date": ("date", "Listing date (İlan Tarihi)"),
+    "collected_on": ("date", "Day the listing was recorded by hand"),
+    "price_tl": ("TL", "Asking price (Fiyat)"),
+    "neighbourhood": ("text", "Neighbourhood (mahalle) or village, suffixes such as Mh. / mevkii removed"),
+    TARGET:("TL/m²", "Asking price per m² = price_tl / area_m2 (model target)"),
     LOG_TARGET: ("log TL/m²", "Natural log of unit_tl_m2 (used for Moran's I and as an alternative target)"),
     "area_m2": ("m²", "Parcel area from the listing"),
     "log_area_m2": ("log m²", "Natural log of area_m2"),
@@ -55,10 +73,14 @@ AD_DICTIONARY = {
     "title_deed": ("category", "Title deed type (tapu durumu), grouped from the listing's exact wording"),
     "listed_by": ("category", "Who listed it (agency, owner, construction company, bank), grouped from the wording"),
     "shared_title": ("true/false", "Shared title deed (hisseli tapu). Flag; the model step decides on it"),
-    "location_precision": ("category", "exact = pin on the parcel; approximate = neighbourhood level"),
+    "location_precision": ("category", "exact = on the parcel (TKGM); approximate = the listing's map pin; "
+                                       "neighbourhood = only the village / neighbourhood centre (cleaning estimate)"),
     "price_outlier": ("true/false", "Log unit price outside the Tukey fence (1.5 x IQR). Flag only"),
     "x": ("m", "Easting, EPSG:32636 (UTM 36N)"),
     "y": ("m", "Northing, EPSG:32636 (UTM 36N)"),
+    "lisa_I": ("-", "Local Moran's I of log unit price (value_points only)"),
+    "lisa_p": ("p-value", "Pseudo p-value of the local Moran's I (999 permutations)"),
+    "lisa_cluster": ("category", "High-High, Low-Low, High-Low, Low-High (p < 0.05) or Not significant"),
 }
 
 
@@ -125,6 +147,12 @@ def data_dictionary(report: dict, collection_period: str) -> str:
     n_rs = len(FEATURES) - n_ad - len(DISTANCE_LAYERS)
     lines += ["", f"**Candidate model features: {len(FEATURES)}** ({n_ad} listing, {len(DISTANCE_LAYERS)} OSM, "
               f"{n_rs} remote sensing), plus x/y for spatial cross-validation.", ""]
+    renamed = {c: n for c, n in shapefile_names([*POINT_COLUMNS, *LISA_COLUMNS]).items() if c != n}
+    lines += ["## Shapefile field names (value_points.shp)", "",
+              "Shapefile field names have at most 10 characters. These columns are shortened in the .shp; all "
+              "other names are the same as above.", "", "| Column | .shp field |", "|---|---|"]
+    lines += [f"| `{c}` | `{n}` |" for c, n in renamed.items()]
+    lines.append("")
     return "\n".join(lines)
 
 
@@ -166,8 +194,11 @@ def main() -> None:
     rows = storage.read_all(data_dir)
     if not rows:
         sys.exit(f"No listings found in {data_dir}.")
+    # Reviewed fixes from data/cleaning/corrections.csv (scripts/check_listings.py); the CSVs stay as entered
+    rows, corrections = apply_corrections(rows, load_corrections())
     distances, rasters = DistanceLayers.load(), RasterLayers.load(args.rasters)
     points, regression, private, report = build(rows, distances, rasters)
+    report["corrections"] = corrections
 
     if len(points) >= MIN_POINTS_FOR_MORAN:
         moran, lisa = spatial_autocorrelation(regression.x, regression.y, regression[LOG_TARGET])
@@ -182,9 +213,20 @@ def main() -> None:
     if gpkg.exists():
         gpkg.unlink()
     points.to_file(gpkg, layer="value_points", driver="GPKG")
+    shp = out / "value_points.shp"
+    for old in out.glob("value_points.*"):  # a Shapefile is several files; remove the old set first
+        if old.suffix.lower() in SHAPEFILE_PARTS:
+            old.unlink()
+    shapefile_frame(points).to_file(shp, driver="ESRI Shapefile", encoding="utf-8")
     points.to_crs(4326).to_file(out / "value_points.geojson", driver="GeoJSON")
     points.drop(columns="geometry").to_csv(out / "value_points.csv", index=False, encoding="utf-8")
+    # Brief: regression_dataset.csv = ilan_no, latitude, longitude, x, y, unit_tl_m2, features. İlan No must not be
+    # published (also the brief), so the brief's file stays in the git-ignored data/processed/ for the report, and
+    # regression_dataset_public.csv (no İlan No) is the copy for the public repository.
+    ilan = private.set_index("point_id")["ilan_no"]
+    regression.insert(0, "ilan_no", regression["point_id"].map(ilan))
     regression.to_csv(out / "regression_dataset.csv", index=False, encoding="utf-8")
+    regression.drop(columns="ilan_no").to_csv(out / "regression_dataset_public.csv", index=False, encoding="utf-8")
     private.to_csv(Path(data_dir) / "private_point_index.csv", index=False, encoding=storage.ENCODING)
 
     dates = points["collected_on"].dropna()
@@ -201,6 +243,9 @@ def main() -> None:
     if report.get("unmapped_wording"):
         print("NOTE: wording not grouped yet (shown as 'Unmapped'); add it to CATEGORIES in valuation/terms.py "
               f"and rebuild: {report['unmapped_wording']}")
+    if report["corrections"]["stale"]:
+        print("NOTE: corrections not applied because the listing changed since (check data/cleaning/corrections.csv): "
+              + "; ".join(report["corrections"]["stale"]))
     if report.get("dropped_needs_location"):
         print(f"NOTE: {report['dropped_needs_location']} listings have no location yet and were left out. "
               "Locate them in the form (Needs location tab), sync, and rebuild.")
