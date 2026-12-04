@@ -156,3 +156,30 @@
 2026-11-08,sahibinden,2750000.0,3934.0,699.03,Tarla,,,Hisseli Tapu,True,Emlak Ofisinden,Aksaz,36.7978288,31.5476146,exact,2026-12-02
 2026-11-20,sahibinden,2799990.0,236.0,11864.36,Konut,,,Müstakil Tapulu,False,Emlak Ofisinden,Aksaz,36.7788909,31.5330909,approximate,2026-12-02
 2026-01-02,sahibinden,2800000.0,4150.0,674.7,Tarla,,,Hisseli Tapu,True,Emlak Ofisinden,Karavca,36.8442631,31.5501932,exact,2026-12-02
+2026-11-30,sahibinden,2850000.0,1295.0,2200.77,Tarla,,,Hisseli Tapu,True,Emlak Ofisinden,Sarılar,36.8252597,31.4208921,exact,2026-12-04
+2026-11-26,sahibinden,2850000.0,7004.0,406.91,Tarla,,,Müstakil Tapulu,False,Emlak Ofisinden,Ahmetler,36.818201,31.6901056,exact,2026-12-04
+2026-11-28,sahibinden,2850000.0,137.0,20802.92,Konut,,,Hisseli Tapu,True,Emlak Ofisinden,Ulukapı,36.8023118,31.4715655,approximate,2026-12-04
+2026-11-25,sahibinden,2900000.0,2600.0,1115.38,Tarla,,,Hisseli Tapu,True,Emlak Ofisinden,Aksaz,36.8143175,31.5582362,exact,2026-12-04
+2026-11-24,sahibinden,2950000.0,1150.0,2565.22,Bağ & Bahçe,,,Hisseli Tapu,True,Emlak Ofisinden,Aksaz,36.7940439,31.5424957,exact,2026-12-04
+2026-11-07,sahibinden,2950000.0,363.0,8126.72,Konut,,,Müstakil Tapulu,False,Emlak Ofisinden,Bereket,36.8840365,31.2104951,approximate,2026-12-04
+2026-11-06,sahibinden,2950000.0,2500.0,1180.0,Tarla,,,Hisseli Tapu,True,Emlak Ofisinden,Çavuşköy,36.7160945,31.5821643,exact,2026-12-04
+2026-11-07,sahibinden,2950000.0,580.0,5086.21,Tarla,,,Müstakil Tapulu,False,Sahibinden,Karabucak,37.031683,31.2926174,exact,2026-12-04
+2026-11-25,sahibinden,2965000.0,701.0,4229.67,Konut,0.3,,Müstakil Tapulu,False,Emlak Ofisinden,Denizyaka,36.8580528,31.1985466,exact,2026-12-04
+2026-11-26,sahibinden,2975000.0,354.0,8403.95,Konut,0.6,,Müstakil Tapulu,False,Emlak Ofisinden,Taşağıl,36.9038835,31.2367708,exact,2026-12-04
+2026-11-30,sahibinden,11200000.0,16046.0,697.99,Tarla,,,Müstakil Tapulu,False,Emlak Ofisinden,Uzunkale,36.7557731,31.603734,exact,2026-12-04
+2026-11-30,sahibinden,37500000.0,595.0,63025.21,Ticari + Konut,0.45,,Hisseli Tapu,True,Sahibinden,Side,36.7834721,31.398382,exact,2026-12-04
+2026-11-30,sahibinden,17500000.0,653.0,26799.39,Konut,0.4,6.5,Müstakil Tapulu,False,Emlak Ofisinden,Side,36.7856103,31.4067052,exact,2026-12-04
+2026-11-30,sahibinden,6320000.0,528.0,11969.7,Konut,,,Müstakil Tapulu,False,Emlak Ofisinden,Evrenseki,36.860067,31.3443133,exact,2026-12-04
+2026-11-30,sahibinden,7250000.0,5170.0,1402.32,Tarla,,,Müstakil Tapulu,False,Emlak Ofisinden,Çenger,36.6888112,31.6377806,approximate,2026-12-04
+2026-11-30,sahibinden,16000000.0,2256.0,7092.2,Tarla,,,Hisseli tapu,True,Emlak Ofisinden,Side,36.790527,31.4057385,exact,2026-12-04
+2026-11-30,sahibinden,7000000.0,356.0,19662.92,Ticari,,,Hisseli tapu,True,Emlak Ofisinden,Side,36.7893365,31.4088666,exact,2026-12-04
+2026-11-30,sahibinden,112500000.0,3297.0,34121.93,Konut,0.4,11.5,Müstakil Tapulu,False,Emlak Ofisinden,Sorgun,36.7676485,31.4424349,exact,2026-12-04
+2026-11-30,sahibinden,3150000.0,9003.0,349.88,Tarla,,,Müstakil Tapulu,False,Emlak Ofisinden,Ahmetler,36.8052556,31.6793,exact,2026-12-04
+2026-11-30,sahibinden,5100000.0,504.0,10119.05,Konut,0.6,,Müstakil Tapulu,False,Sahibinden,Taşağıl,36.9178927,31.2342056,exact,2026-12-04
+2026-11-30,sahibinden,3488000.0,436.0,8000.0,Tarla,,,Hisseli Tapu,True,Sahibinden,Side,36.7973404,31.4019071,exact,2026-12-04
+2026-11-30,sahibinden,6750000.0,119.0,56722.69,Ticari + Konut,,,Hisseli Tapu,True,Emlak Ofisinden,Sorgun,36.7682681,31.4422099,exact,2026-12-04
+2026-11-30,sahibinden,142000000.0,4776.0,29731.99,Ticari + Konut,,,Hisseli Tapu,True,Emlak Ofisinden,Ilıca,36.8099831,31.3621732,exact,2026-12-04
+2026-11-30,sahibinden,743444000.0,57188.0,13000.0,Tarla,,,Müstakil Tapulu,False,Emlak Ofisinden,Çolaklı,36.8496921,31.3221348,exact,2026-12-04
+2026-11-30,sahibinden,4250000.0,662.0,6419.94,Tarla,,,Müstakil Tapulu,False,Emlak Ofisinden,Demirciler,36.758894,31.4917717,exact,2026-12-04
+2026-11-30,sahibinden,8500000.0,405.0,20987.65,Diğer,,,Müstakil Tapulu,False,Emlak Ofisinden,Ilıca,36.8200803,31.3691751,exact,2026-12-04
+2026-11-30,sahibinden,8780000.0,1372.0,6399.42,Tarla,,,Müstakil Tapulu,False,Emlak Ofisinden,Demirciler,36.7577626,31.4914489,exact,2026-12-04
