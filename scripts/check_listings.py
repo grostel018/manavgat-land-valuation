@@ -67,10 +67,13 @@ def report(rows: list[dict], corrections, today: date) -> list[str]:
 
     lines += ["## Blocking problems (the listing is left out of the dataset)", ""]
     twice = sorted(k for k, v in ids.items() if v > 1)
-    no_loc = [r for r in fixed if not (str(r.get("latitude") or "").strip() and str(r.get("longitude") or "").strip())]
+    # no map location, or only a village centre (the build leaves both out: the brief wants the listing's map pin)
+    no_loc = [r for r in fixed if not (str(r.get("latitude") or "").strip() and str(r.get("longitude") or "").strip())
+              or str(r.get("location_precision") or "").strip() == "neighbourhood"]
     no_val = [r for r in fixed if not _unit(r)]
     for label, items in (("Saved twice (whoever saved later deletes theirs)", twice),
-                         ("No location", [f"{r['ilan_no']} ({r.get('collector')}, {r.get('neighbourhood')})" for r in no_loc]),
+                         ("No map location (add the listing's pin in the form)",
+                          [f"{r['ilan_no']} ({r.get('collector')}, {r.get('neighbourhood')})" for r in no_loc]),
                          ("No price or area", [f"{r['ilan_no']} ({r.get('collector')})" for r in no_val])):
         lines.append(f"- {label}: " + (", ".join(items) if items else "none"))
     lines.append("")

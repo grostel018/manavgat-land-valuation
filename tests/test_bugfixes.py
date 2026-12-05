@@ -190,7 +190,7 @@ def test_arsa_zoning_is_grouped():
 
 
 # ----------------------------------------------------------------------------- corrections layer
-def test_month_typo_and_missing_location_are_suggested_and_applied():
+def test_month_typo_is_suggested_and_applied_but_a_missing_location_is_not_guessed():
     from valuation.cleaning import apply_corrections, suggest_corrections
 
     rows = [{"ilan_no": "1", "listing_date": "2026-01-02", "collected_on": "2026-12-02", "neighbourhood": "Çavuşköy",
@@ -199,11 +199,10 @@ def test_month_typo_and_missing_location_are_suggested_and_applied():
              "latitude": "36.7", "longitude": "31.4", "location_precision": "exact"}]
     places = {"cavus": ("Çavuş", 36.71, 31.61)}
     fixes = suggest_corrections(rows, places)
-    assert {(c.ilan_no, c.column, c.new_value) for c in fixes} == {
-        ("1", "listing_date", "2026-12-02"), ("1", "latitude", "36.710000"), ("1", "longitude", "31.610000"),
-        ("1", "location_precision", "neighbourhood")}  # a real October date is left alone
+    # a real October date is left alone; the location must come from the listing's map, not the village centre
+    assert {(c.ilan_no, c.column, c.new_value) for c in fixes} == {("1", "listing_date", "2026-12-02")}
     fixed, rep = apply_corrections(rows, fixes)
-    assert fixed[0]["listing_date"] == "2026-12-02" and rep["applied"] == 4
+    assert fixed[0]["listing_date"] == "2026-12-02" and rep["applied"] == 1
     assert rows[0]["listing_date"] == "2026-01-02"  # the collector's data itself is not changed
     assert suggest_corrections(rows, places, existing=fixes) == []  # not suggested twice
 

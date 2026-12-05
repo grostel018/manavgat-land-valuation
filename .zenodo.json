@@ -1,0 +1,34 @@
+{
+  "title": "A GIS and ML-Based Land Parcel Valuation System for Decision Support: Manavgat, Antalya",
+  "upload_type": "software",
+  "description": "<p>GIS and machine-learning land valuation for Manavgat (Antalya, Türkiye): hand-collected \"Satılık Arsa\" listings, 40 accessibility and remote-sensing features, spatial-block cross-validated models, a land value map and a standalone web GIS decision-support application.</p><p>Final project of CME434 Geographic Information Systems, Karabük University.</p><p>Supervisor: Dr. Öğr. Üyesi Sohaib K. M. Abujayyab</p><p>The results are guidance only. They are not an official appraisal by a licensed valuation expert.</p>",
+  "creators": [
+    {
+      "name": "GENI NDOUDI, Rostel Ebele",
+      "affiliation": "Karabük University"
+    },
+    {
+      "name": "MANTSANGA MOUNTSO, Benicha Divine",
+      "affiliation": "Karabük University"
+    }
+  ],
+  "contributors": [
+    {
+      "name": "Abujayyab, Sohaib K. M.",
+      "affiliation": "Karabük University",
+      "type": "Supervisor"
+    }
+  ],
+  "keywords": [
+    "GIS",
+    "land valuation",
+    "machine learning",
+    "spatial cross-validation",
+    "Manavgat",
+    "Sentinel-2",
+    "OpenStreetMap",
+    "web GIS",
+    "decision support"
+  ],
+  "license": "MIT"
+}

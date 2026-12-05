@@ -115,3 +115,17 @@ def test_value_points_write_as_shapefile_with_all_attributes(tmp_path):
     assert list(back.columns.drop("geometry")) == list(names.values())
     assert back[names["listing_date"]].tolist() == ["2026-11-20", "2026-11-20"]
     assert back[names["unit_tl_m2"]].tolist() == [2000.0, 2000.0]
+
+
+def test_a_village_centre_location_is_left_out_and_reported():
+    from valuation.dataset import clean_listings
+
+    base = {"listing_date": "2026-11-20", "collected_on": "2026-11-30", "price_tl": "1000000", "area_m2": "500",
+            "zoning_site": "Konut", "title_deed_site": "Müstakil Tapulu", "listed_by_site": "Sahibinden",
+            "neighbourhood": "Side", "source": "sahibinden"}
+    rows = [{**base, "ilan_no": "1", "url": "u1", "latitude": "36.77", "longitude": "31.39",
+             "location_precision": "approximate"},
+            {**base, "ilan_no": "2", "url": "u2", "latitude": "36.71", "longitude": "31.61",
+             "location_precision": "neighbourhood"}]
+    df, report = clean_listings(rows)
+    assert len(df) == 1 and report["dropped_village_centre_location"] == 1

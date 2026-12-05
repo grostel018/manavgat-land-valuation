@@ -37,6 +37,7 @@ POINT_COLUMNS = [*VALUE_POINT_COLUMNS, LOG_TARGET, *[c for c in FEATURES if c no
 REGRESSION_COLUMNS = ["point_id", "latitude", "longitude", "x", "y", TARGET, LOG_TARGET,
                       *[c for c in FEATURES if c not in ("x", "y")], *FLAGS]
 PRIVATE_INDEX_COLUMNS = ["point_id", "ilan_no", "url", "block_no", "parcel_no", "collector", "collected_on", "notes"]
+VILLAGE_ONLY_PRECISION = "neighbourhood"  # location_precision of a point that is only the village centre
 OUTLIER_IQR_FACTOR = 1.5  # Tukey fence on log unit price; flagged, not dropped (the model step decides)
 
 assert not set(PRIVATE_COLUMNS) & (set(POINT_COLUMNS) | set(REGRESSION_COLUMNS))
@@ -129,9 +130,12 @@ def clean_listings(rows: list[dict]) -> tuple[pd.DataFrame, dict]:
     has_values = (df["price_tl"] > 0) & (df["area_m2"] > 0)
     in_range = df["latitude"].between(-90, 90) & df["longitude"].between(-180, 180)
     has_location = df["latitude"].notna() & df["longitude"].notna() & in_range
+    # Only a village / neighbourhood centre is not a parcel location "from the map" (brief): left out, reported
+    village_only = df["location_precision"].fillna("").astype(str).str.strip().eq(VILLAGE_ONLY_PRECISION)
     report["dropped_missing_price_or_area"] = int((~has_values).sum())
     report["dropped_needs_location"] = int((has_values & ~has_location).sum())
-    df = df[has_values & has_location].copy()
+    report["dropped_village_centre_location"] = int((has_values & has_location & village_only).sum())
+    df = df[has_values & has_location & ~village_only].copy()
 
     df[TARGET] = (df["price_tl"] / df["area_m2"]).round(2)  # recomputed, never trusted from the CSV
     df[LOG_TARGET] = np.log(df[TARGET])

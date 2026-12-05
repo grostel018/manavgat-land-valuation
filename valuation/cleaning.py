@@ -165,13 +165,6 @@ def suggest_corrections(rows: list[dict], places: dict | None = None,
                 out.append(Correction(ilan, "listing_date", listed.isoformat(), fixed.isoformat(),
                                       f"month typo: {listed:%d.%m.%Y} is {(collected - listed).days} days before it was "
                                       f"collected ({collected:%d.%m.%Y}); the same day in {fixed:%B} fits"))
-        has_location = str(r.get("latitude") or "").strip() and str(r.get("longitude") or "").strip()
-        if not has_location and (ilan, "latitude") not in done:
-            hit = find_place(r.get("neighbourhood") or "", places)
-            if hit:
-                why = f"no location saved: centre of {hit[0]} (OpenStreetMap place), village level only"
-                out += [Correction(ilan, "latitude", "", f"{hit[1]:.6f}", why),
-                        Correction(ilan, "longitude", "", f"{hit[2]:.6f}", why),
-                        Correction(ilan, "location_precision", str(r.get("location_precision") or ""),
-                                   NEIGHBOURHOOD_PRECISION, why)]
+        # A missing location is NOT estimated (e.g. from the village centre): the brief asks for the parcel
+        # location "from the map", so the collector adds the listing's pin; until then the build leaves it out.
     return out

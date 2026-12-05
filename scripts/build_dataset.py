@@ -73,8 +73,8 @@ AD_DICTIONARY = {
     "title_deed": ("category", "Title deed type (tapu durumu), grouped from the listing's exact wording"),
     "listed_by": ("category", "Who listed it (agency, owner, construction company, bank), grouped from the wording"),
     "shared_title": ("true/false", "Shared title deed (hisseli tapu). Flag; the model step decides on it"),
-    "location_precision": ("category", "exact = on the parcel (TKGM); approximate = the listing's map pin; "
-                                       "neighbourhood = only the village / neighbourhood centre (cleaning estimate)"),
+    "location_precision": ("category", "exact = on the parcel (TKGM); approximate = the listing's map pin. "
+                                       "Listings with only a village centre are left out of the dataset"),
     "price_outlier": ("true/false", "Log unit price outside the Tukey fence (1.5 x IQR). Flag only"),
     "x": ("m", "Easting, EPSG:32636 (UTM 36N)"),
     "y": ("m", "Northing, EPSG:32636 (UTM 36N)"),

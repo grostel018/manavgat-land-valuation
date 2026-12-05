@@ -33,6 +33,14 @@ Listings are saved to `data/listings/listings_<collector>.csv` and shared throug
 
 **Full step-by-step instructions for collectors: [docs/COLLECTOR_GUIDE.md](docs/COLLECTOR_GUIDE.md).**
 
+## Web app (decision support)
+
+```powershell
+.venv\Scripts\python -m streamlit run app/app.py
+```
+
+Five pages (plan: [docs/PLAN.md](docs/PLAN.md), "Web app"). Ready now: **Valuation map**: click any location or a listing point to get the predicted TL/m² (with an 80 % range) and a fair-price check of an asking price. The app loads the current `models/valuation_model.joblib` and `data/processed/`, computes features locally (OSM layers + GeoTIFF windows, no Earth Engine or Google calls) and works without the online basemap.
+
 ## Checking and cleaning the listings
 
 ```powershell
@@ -40,7 +48,7 @@ Listings are saved to `data/listings/listings_<collector>.csv` and shared throug
 .venv\Scripts\python scripts/check_listings.py --write   # also add the suggested fixes to the corrections file
 ```
 
-The collectors' CSVs are never edited by the cleaning step (each laptop writes only its own file). Fixes go to `data/cleaning/corrections.csv`, one line per change with the old value, the new value and the reason, and `build_dataset.py` applies them. A fix is skipped (and reported) if the listing was changed in the form since, so nothing is overwritten blindly. The script suggests the fixes it can estimate safely: a month typed wrong (e.g. 01.01 for 01.12) and a missing location (the centre of the listing's village, `location_precision = neighbourhood`). Other fixes can be added by hand; `exclude` with `true` leaves a listing out.
+The collectors' CSVs are never edited by the cleaning step (each laptop writes only its own file). Fixes go to `data/cleaning/corrections.csv`, one line per change with the old value, the new value and the reason, and `build_dataset.py` applies them. A fix is skipped (and reported) if the listing was changed in the form since, so nothing is overwritten blindly. The script suggests the fixes it can estimate safely, such as a month typed wrong (e.g. 01.01 for 01.12). A missing location is never estimated: the brief asks for the parcel location from the listing's map, so the collector adds the pin in the form (Needs location list), and until then the build leaves the listing out and reports it. Other fixes can be added by hand; `exclude` with `true` leaves a listing out.
 
 ## Remote-sensing layers (Google Earth Engine, run once)
 
@@ -146,3 +154,8 @@ The public outputs never contain listing numbers, URLs, notes or collector names
 | `docs/figures/shap_summary.png`, `shap_importance.png`, `observed_vs_predicted.png` | Report figures |
 | `data/processed/model_comparison.csv`, `quick_comparison.csv`, `cv_predictions.csv`, `shap_importance.csv` | The same results as tables |
 | `data/processed/prediction_grid.tif` / `.gpkg`, `docs/figures/prediction_map.png` | Price for a typical parcel in every 250 m cell of the district |
+
+## Licence
+
+Code: MIT (see `LICENSE`). Map data © OpenStreetMap contributors, ODbL; Sentinel-1/2 data © Copernicus (ESA); the
+bundled map libraries in `app/vendor/` keep their own licences (Leaflet BSD-2, plugins MIT).
