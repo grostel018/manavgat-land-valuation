@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from valuation import storage, valuer
+from valuation import grid, storage, valuer
 
 APP = str(Path(__file__).resolve().parent.parent / "app" / "app.py")
 PAGES = ["app_pages/valuation_map.py", "app_pages/find_land.py", "app_pages/scenarios.py",
@@ -109,14 +109,20 @@ def test_a_click_outside_the_district_is_not_valued(at):
     assert any("outside Manavgat" in w.value for w in at.warning)
 
 
-@pytest.mark.skipif(not (valuer.ROOT / "data" / "processed" / "prediction_grid.tif").exists(), reason="no grid yet")
+@pytest.mark.skipif(not grid.GRID_FEATURES.exists(), reason="no stored grid yet (run predict_grid.py)")
 def test_grid_overlay_is_clipped_to_the_district_and_covers_the_coast():
+    import json
     import sys
+
+    import numpy as np
 
     sys.path.insert(0, str(Path(APP).parent))
     import maplayers
 
-    rgba, ((south, west), (north, east)) = maplayers.grid_image.__wrapped__(0.0, (1000.0, 2000.0, 3000.0, 4000.0))
+    cells, meta = grid.load_grid()
+    classes = grid.to_raster(np.zeros(len(cells)), cells, meta)  # every cell in class 0
+    rgba, ((south, west), (north, east)) = maplayers.class_image.__wrapped__(
+        "test", classes, json.dumps(meta), tuple(maplayers.PRICE_COLORS))
     h, w = rgba.shape[:2]
 
     def alpha(lat, lon):  # the overlay is drawn linear in latitude (mercator_project re-projects it)
@@ -213,3 +219,40 @@ def test_find_land_opens_a_listing_in_the_valuation_map(fl):
     next(b for b in fl.button if b.label == "Open in valuation map").click().run()
     assert not fl.exception
     assert fl.session_state["vm_sel"]["id"] == pid and fl.metric[0].label == "Predicted TL/m²"
+
+
+# ----------------------------------------------------------------------------- Price index map
+@pytest.fixture
+def pi():
+    at = AppTest.from_file(APP, default_timeout=90).run()
+    return at.switch_page("app_pages/price_index.py").run()
+
+
+@needs_model
+@pytest.mark.skipif(not grid.GRID_FEATURES.exists(), reason="no stored grid yet (run predict_grid.py)")
+def test_price_index_is_100_at_the_district_median(pi):
+    import joblib
+    import numpy as np
+
+    assert not pi.exception
+    cells, _ = grid.load_grid()
+    pred = grid.predict_cells(joblib.load(valuer.MODEL_PATH), cells)
+    _, median = grid.price_index(pred["pred_tl_m2"], pred["extrapolated"])
+    assert pi.metric[0].label == "Median TL/m²" and pi.metric[0].value == f"{median:,.0f}"
+    assert any("100 = district median" in m.value for m in pi.markdown)
+    ranking = pi.dataframe[0].value
+    assert list(ranking["index"]) == sorted(ranking["index"], reverse=True) and np.isfinite(ranking["index"]).all()
+
+
+@needs_model
+@pytest.mark.skipif(not grid.GRID_FEATURES.exists(), reason="no stored grid yet (run predict_grid.py)")
+def test_price_index_click_mahalle_level_and_zoning(pi):
+    pi.session_state["pi_click"] = (36.79, 31.44)  # Manavgat town
+    pi.run()
+    rows = pi.table[0].value["Value"].to_dict()
+    assert not pi.exception and "Cell index" in rows and "Mahalle" in rows
+    before = pi.metric[0].value
+    pi.segmented_control(key="pi_level").set_value("Mahalle")
+    pi.selectbox(key="pi_zoning").set_value("Residential").run()
+    assert not pi.exception and pi.metric[0].value != before  # residential land is valued higher
+    assert any(b.label == "Index per mahalle (CSV)" for b in pi.get("download_button"))

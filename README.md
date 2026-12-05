@@ -43,7 +43,7 @@ Listings are saved to `data/listings/listings_<collector>.csv` and shared throug
 .venv\Scripts\python -m streamlit run app/app.py
 ```
 
-Five pages (plan: [docs/PLAN.md](docs/PLAN.md), "Web app"). Ready now: **Find land** (search by budget, area and zoning, best value against the model, filters by zoning and value class, value grid per zoning, CSV download) and **Valuation map**: click any location or a listing point to get the predicted TL/m² (with an 80 % range) and a fair-price check of an asking price. The app loads the current `models/valuation_model.joblib` and `data/processed/`, computes features locally (OSM layers + GeoTIFF windows, no Earth Engine or Google calls) and works without the online basemap.
+Five pages (plan: [docs/PLAN.md](docs/PLAN.md), "Web app"). Ready now: **Price index map** (index = predicted TL/m² ÷ district median × 100, per 250 m cell or per mahalle, any zoning, with legend, ranking and GeoTIFF / CSV downloads), **Find land** (search by budget, area and zoning, best value against the model, filters by zoning and value class, value grid per zoning, CSV download) and **Valuation map**: click any location or a listing point to get the predicted TL/m² (with an 80 % range) and a fair-price check of an asking price. The app loads the current `models/valuation_model.joblib` and `data/processed/`, computes features locally (OSM layers + GeoTIFF windows, no Earth Engine or Google calls) and works without the online basemap.
 
 ## Checking and cleaning the listings
 
@@ -104,7 +104,7 @@ This saves 9 vector layers to `data/osm/osm_layers.gpkg` (EPSG:32636, downloaded
 | dist_river_m | waterway=river |
 | dist_hotel_m | hotels and resorts (tourism zone proxy) |
 
-Neighbourhood and village points for the collection form's map (`data/boundary/places.csv`) come from `scripts/fetch_places.py`.
+Neighbourhood and village points for the collection form's map (`data/boundary/places.csv`) come from `scripts/fetch_places.py`. Mahalle areas for the price index (`data/boundary/mahalle.geojson`) come from `scripts/fetch_mahalle.py`: OpenStreetMap has only 5 mahalle boundaries in the district, so the areas are drawn around the 137 mahalle / village points (Thiessen) and marked as approximate.
 
 Map data © OpenStreetMap contributors, ODbL.
 
