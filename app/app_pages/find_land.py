@@ -26,7 +26,7 @@ ss = st.session_state
 MAP_HEIGHT, TOOLBAR_HEIGHT = 560, 49  # as on the valuation map: the side panels end level with the map
 TOP_N = 10  # best-value listings numbered on the map
 
-bundle = shared.model_bundle()
+bundle = shared.active_model()
 if bundle is None:
     st.error("No trained model yet. Run `scripts/build_dataset.py`, then `scripts/train_models.py`.",
              icon=":material/error:")
@@ -81,10 +81,10 @@ with search_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
     shared.section("Map layers")
     st.selectbox("Basemap", ["Satellite", "Streets", "None"], key="fl_basemap",
                  help="Online tiles, optional. With None the map uses only the app's own local layers.")
-    grid_ok = maplayers.GRID_TIF.exists()
+    grid_ok = shared.grid_cells() is not None
     show_grid = st.checkbox("Value grid, 250 m", value=False, key="fl_show_grid", disabled=not grid_ok,
                             help="Predicted TL/m² of a typical parcel in every 250 m cell.")
-    grid_options = [None, *maplayers.grid_zonings()]
+    grid_options = [None, *bundle.get("categories", {}).get("zoning", [])]
     grid_zoning = st.selectbox("Grid parcel zoning", grid_options, key="fl_grid_zoning", disabled=not show_grid,
                                format_func=lambda z: f"Typical parcel ({reference_zoning})" if z is None else z,
                                help="The same typical parcel valued under each zoning. Zonings with few listings "
@@ -113,8 +113,8 @@ with map_col:
     fmap, legend = maplayers.base_map(
         shared.MANAVGAT_CENTER, ss.get("fl_basemap") or "None",
         shared.boundary_geojson() if show_boundary else None, osm_on,
-        breaks if show_grid else None, grid_zoning, shown,
-        grid_title=f"Predicted TL/m², {grid_zoning or 'typical parcel'}", bounds=shared.district_bounds())
+        shared.price_grid_layer(bundle, breaks, grid_zoning, shown) if show_grid else None,
+        bounds=shared.district_bounds())
     group = folium.FeatureGroup(name="Listings").add_to(fmap)
     for r in results.itertuples():
         color = maplayers.FAIR_COLORS[r.value_class]

@@ -35,7 +35,7 @@ LABEL_STYLE = {  # fair-price label -> (alert, icon, wording)
 }
 FAIR_COLORS, SELECTED_COLOR = maplayers.FAIR_COLORS, maplayers.SELECTED_COLOR
 
-bundle = shared.model_bundle()
+bundle = shared.active_model()
 if bundle is None:
     st.error("No trained model yet. Run `scripts/build_dataset.py`, then `scripts/train_models.py`.",
              icon=":material/error:")
@@ -102,7 +102,7 @@ def on_revert() -> None:
 
 @st.cache_data(max_entries=256, show_spinner="Computing the location's features and value ...")
 def value_at(lon: float, lat: float, parcel_items: tuple, model_key: str) -> pd.DataFrame:
-    return valuer.value_locations(lon, lat, dict(parcel_items), shared.model_bundle(), shared.distance_layers())
+    return valuer.value_locations(lon, lat, dict(parcel_items), shared.active_model(), shared.distance_layers())
 
 
 def options(field: str, current) -> list:
@@ -142,7 +142,7 @@ with layers_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
                           key="vm_symbol", disabled=not show_listings,
                           help="Fair-price class compares each asking price with the listing's out-of-fold "
                                "prediction and the fair band set in Properties.")
-    grid_ok = maplayers.GRID_TIF.exists()
+    grid_ok = shared.grid_cells() is not None
     show_grid = st.checkbox("Value grid, 250 m", value=grid_ok, key="vm_show_grid", disabled=not grid_ok,
                             help="Predicted TL/m² for a typical parcel in every 250 m cell. Grey cells lie outside "
                                  "the range of the training data.")
@@ -166,8 +166,8 @@ with map_col:
 
     fmap, legend = maplayers.base_map(
         shared.MANAVGAT_CENTER, ss.get("vm_basemap") or "None",
-        shared.boundary_geojson() if show_boundary else None, osm_on, breaks if show_grid else None,
-        bounds=shared.district_bounds())
+        shared.boundary_geojson() if show_boundary else None, osm_on,
+        shared.price_grid_layer(bundle, breaks) if show_grid else None, bounds=shared.district_bounds())
     if show_listings and len(priced):
         if symbol == "Zoning":
             colors = priced["zoning"].map(zoning_color).fillna("#B8BEC6")
@@ -272,7 +272,7 @@ with props_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
             st.form_submit_button("Apply", type="primary", width="stretch")
 
     parcel = {field: clean(ss.get(key)) for field, key in PARCEL_KEYS.items()}
-    result = value_at(sel["lon"], sel["lat"], tuple(sorted(parcel.items())), f"{info.version}|{info.n_train}")
+    result = value_at(sel["lon"], sel["lat"], tuple(sorted(parcel.items())), shared.model_key(bundle))
     row = result.iloc[0]
     pred, low, high = float(row["pred_tl_m2"]), float(row["low_tl_m2"]), float(row["high_tl_m2"])
     area = parcel.get("area_m2") or 0.0

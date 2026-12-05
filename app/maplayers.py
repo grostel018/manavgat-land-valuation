@@ -22,7 +22,6 @@ from folium.plugins import Fullscreen, MeasureControl, MousePosition
 from valuation.features import OSM_GPKG
 from valuation.valuer import ROOT
 
-GRID_TIF = ROOT / "data" / "processed" / "prediction_grid.tif"
 
 # ----------------------------------------------------------------------------- self-contained map page
 # The brief allows no third-party services while the app runs (an online basemap only as an option). Folium
@@ -130,100 +129,94 @@ def add_osm_layer(fmap, layer: str) -> None:
 
 
 DISPLAY_RES_DEG = 0.0003  # ~30 m display pixels: fine enough for the grid edge to follow the coast / boundary
-EDGE_FILL_CELLS = 3  # edge cells whose centre fell outside the district take the value of their neighbours
+EDGE_FILL_CELLS = 3  # edge cells whose centre fell outside the district take their nearest neighbour's class
+OUTSIDE_RANGE = 99  # class code: cell outside the range of the training data (drawn grey, not trusted)
+HIDDEN = -1  # class code: cell not shown (filtered out)
 
 
-GRID_ZONING_TIF = ROOT / "data" / "processed" / "prediction_grid_zoning.tif"
+@st.cache_data(max_entries=48, show_spinner="Preparing the map layer ...")
+def class_image(key: str, _classes: np.ndarray, meta_json: str, palette: tuple, alpha: int = 150):
+    """A class raster on the analysis grid (UTM; 0..n = palette index, OUTSIDE_RANGE = grey, HIDDEN = not drawn,
+    NaN = outside the district) as an RGBA image in WGS84 and its bounds. `key` names the content for the cache.
 
-
-def grid_zonings() -> list[str]:
-    """Zonings of the per-zoning grid (band descriptions), empty if predict_grid.py has not written it."""
-    import rasterio
-
-    if not GRID_ZONING_TIF.exists():
-        return []
-    with rasterio.open(GRID_ZONING_TIF) as src:
-        return [d or f"band {i + 1}" for i, d in enumerate(src.descriptions)]
-
-
-@st.cache_data(max_entries=24, show_spinner="Preparing the prediction grid ...")
-def grid_image(mtimes: tuple, breaks: tuple, zoning: str | None = None,
-               shown_classes: tuple | None = None) -> tuple[np.ndarray, list] | None:
-    """The prediction grid as an RGBA image in WGS84, classed with `breaks`, clipped to the district, + bounds.
-
-    `zoning` picks that band of the per-zoning grid (default: the reference parcel's grid); `shown_classes`
-    (class indices 0..4) hides the other price classes. The 250 m cells keep their values (nearest neighbour), but
-    the image is drawn with ~30 m pixels and cut along the district boundary, as a raster is clipped to the study
-    area in GIS. Cells along the edge whose centre lay just outside the district (so the grid left them empty) get
-    their neighbours' value first, so the surface covers all the land up to the boundary and stops at the coast.
-    """
+    The cells keep their class, but the image is drawn with ~30 m pixels and cut along the district boundary, as
+    a raster is clipped to the study area in GIS. Edge cells whose centre lay just outside the district (left empty
+    by the grid) first take the class of their nearest cell, so the surface covers all the land up to the boundary
+    and stops at the coastline."""
     import rasterio
     from rasterio.features import geometry_mask
-    from rasterio.fill import fillnodata
     from rasterio.transform import from_origin
     from rasterio.warp import Resampling, reproject, transform_bounds
+    from scipy.ndimage import distance_transform_edt
 
     from valuation.valuer import load_boundary
 
-    if not GRID_TIF.exists():
-        return None
-    with rasterio.open(GRID_TIF) as src:
-        pred, flag = src.read(1).astype(np.float32), src.read(4).astype(np.float32)
-        src_transform, src_crs, src_bounds = src.transform, src.crs, src.bounds
-    if zoning is not None:
-        zonings = grid_zonings()
-        if zoning not in zonings:
-            return None
-        with rasterio.open(GRID_ZONING_TIF) as src:  # same cells as the main grid; extrapolation flag shared
-            pred = src.read(zonings.index(zoning) + 1).astype(np.float32)
-    valid = np.isfinite(pred)
-    keep = valid.astype(np.uint8)
-    reach = fillnodata(valid.astype(np.float32), mask=keep, max_search_distance=EDGE_FILL_CELLS) > 0.5
-    pred = fillnodata(np.where(valid, pred, 0).astype(np.float32), mask=keep, max_search_distance=EDGE_FILL_CELLS)
-    flag = fillnodata(np.where(valid, flag, 0).astype(np.float32), mask=keep, max_search_distance=EDGE_FILL_CELLS)
-    pred[~reach] = np.nan
-
-    west, south, east, north = transform_bounds(src_crs, "EPSG:4326", *src_bounds)
+    meta = json.loads(meta_json)
+    src_transform = from_origin(meta["left"], meta["top"], meta["cell"], meta["cell"])
+    cls = np.asarray(_classes, dtype=np.float32).copy()
+    empty = ~np.isfinite(cls)
+    if empty.any() and (~empty).any():  # nearest-neighbour fill at the edge (classes must not be blended)
+        dist, (ri, ci) = distance_transform_edt(empty, return_indices=True)
+        near = empty & (dist <= EDGE_FILL_CELLS)
+        cls[near] = cls[ri[near], ci[near]]
+    src_bounds = rasterio.transform.array_bounds(meta["rows"], meta["cols"], src_transform)
+    west, south, east, north = transform_bounds(meta["crs"], "EPSG:4326", src_bounds[0], src_bounds[1],
+                                                src_bounds[2], src_bounds[3])
     w, h = int(np.ceil((east - west) / DISPLAY_RES_DEG)), int(np.ceil((north - south) / DISPLAY_RES_DEG))
     dst_transform = from_origin(west, north, DISPLAY_RES_DEG, DISPLAY_RES_DEG)
-    out = np.full((2, h, w), np.nan, np.float32)
-    for i, band in enumerate((pred, flag)):
-        reproject(band, out[i], src_transform=src_transform, src_crs=src_crs, src_nodata=np.nan,
-                  dst_transform=dst_transform, dst_crs="EPSG:4326", dst_nodata=np.nan,
-                  resampling=Resampling.nearest)
-    pred, flag = out
+    out = np.full((h, w), np.nan, np.float32)
+    reproject(cls, out, src_transform=src_transform, src_crs=meta["crs"], src_nodata=np.nan,
+              dst_transform=dst_transform, dst_crs="EPSG:4326", dst_nodata=np.nan, resampling=Resampling.nearest)
     boundary = load_boundary()
     if boundary is not None:  # clip to the district (its outline follows the coast)
-        pred[geometry_mask([boundary], out_shape=(h, w), transform=dst_transform)] = np.nan
+        out[geometry_mask([boundary], out_shape=(h, w), transform=dst_transform)] = np.nan
 
     rgba = np.zeros((h, w, 4), np.uint8)
-    ok = np.isfinite(pred)
-    classes = np.clip(np.searchsorted(np.asarray(breaks), pred, side="right"), 0, len(PRICE_COLORS) - 1)
-    if shown_classes is not None:
-        ok &= np.isin(classes, list(shown_classes))
-    palette = np.array([_rgb(c) for c in PRICE_COLORS], np.uint8)
-    rgba[ok, :3] = palette[classes[ok]]
-    rgba[ok, 3] = 150
-    outside = ok & (flag > 0.5)
-    rgba[outside, :3], rgba[outside, 3] = _rgb(NO_VALUE_GREY), 140
-    south = north - DISPLAY_RES_DEG * h
-    east = west + DISPLAY_RES_DEG * w
-    return rgba, [[south, west], [north, east]]
+    colours = np.array([_rgb(c) for c in palette], np.uint8)
+    drawn = np.isfinite(out) & (out >= 0) & (out < len(palette))
+    rgba[drawn, :3] = colours[out[drawn].astype(int)]
+    rgba[drawn, 3] = alpha
+    grey = out == OUTSIDE_RANGE
+    rgba[grey, :3], rgba[grey, 3] = _rgb(NO_VALUE_GREY), alpha - 10
+    return rgba, [[north - DISPLAY_RES_DEG * h, west], [north, west + DISPLAY_RES_DEG * w]]
 
 
-def _mtimes() -> tuple:
-    return tuple(f.stat().st_mtime if f.exists() else 0.0 for f in (GRID_TIF, GRID_ZONING_TIF))
+def price_layer(key: str, pred_tl_m2, extrapolated, cells, meta: dict, breaks, shown=None,
+                title: str = "Predicted TL/m² (grid)"):
+    """(rgba, bounds, legend section) of predicted TL/m² in the price classes, optionally only `shown` classes."""
+    from valuation.grid import to_raster
+
+    cls = np.clip(np.searchsorted(np.asarray(breaks), np.asarray(pred_tl_m2, float), side="right"),
+                  0, len(PRICE_COLORS) - 1).astype(np.float32)
+    cls[np.asarray(extrapolated, bool)] = OUTSIDE_RANGE
+    if shown is not None:
+        cls[~np.isin(cls, list(shown)) & (cls != OUTSIDE_RANGE)] = HIDDEN
+    rgba, bounds = class_image(f"price|{key}|{tuple(map(float, breaks))}|{shown}", to_raster(cls, cells, meta),
+                               json.dumps(meta), tuple(PRICE_COLORS))
+    items = [it for i, it in enumerate(price_items(breaks)) if shown is None or i in set(shown)]
+    return rgba, bounds, (title, [(c, lbl, "square") for c, lbl in items]
+                          + [(NO_VALUE_GREY, "Outside training range", "square")])
 
 
-def add_grid(fmap, breaks, zoning: str | None = None, shown_classes=None) -> bool:
-    img = grid_image(_mtimes(), tuple(float(b) for b in breaks), zoning,
-                     None if shown_classes is None else tuple(sorted(shown_classes)))
-    if img is None:
-        return False
-    rgba, bounds = img
-    folium.raster_layers.ImageOverlay(rgba, bounds=bounds, mercator_project=True, name="Predicted TL/m²",
-                                      interactive=False, zindex=1).add_to(fmap)
-    return True
+def index_layer(key: str, index, cells, meta: dict, median_tl_m2: float, shown=None):
+    """(rgba, bounds, legend section) of the price index (district median = 100) in diverging classes."""
+    from valuation.grid import INDEX_COLORS, index_class, index_labels, to_raster
+
+    cls = index_class(index).astype(np.float32)
+    cls[cls < 0] = OUTSIDE_RANGE  # no index: outside the training range
+    if shown is not None:
+        cls[~np.isin(cls, list(shown)) & (cls != OUTSIDE_RANGE)] = HIDDEN
+    rgba, bounds = class_image(f"index|{key}|{shown}", to_raster(cls, cells, meta), json.dumps(meta),
+                               tuple(INDEX_COLORS), alpha=175)
+    items = [(c, lbl, "square") for i, (c, lbl) in enumerate(zip(INDEX_COLORS, index_labels()))
+             if shown is None or i in set(shown)]
+    return rgba, bounds, (f"Price index (100 = district median, {median_tl_m2:,.0f} TL/m²)",
+                          items + [(NO_VALUE_GREY, "Not indexed: outside training range", "square")])
+
+
+def add_image(fmap, rgba, bounds, name: str) -> None:
+    folium.raster_layers.ImageOverlay(rgba, bounds=bounds, mercator_project=True, name=name, interactive=False,
+                                      zindex=1).add_to(fmap)
 
 
 # ----------------------------------------------------------------------------- the workbench map
@@ -236,11 +229,10 @@ FAIR_COLORS = {"Underpriced": "#2E9E5B", "Fair": "#1A6FC4", "Overpriced": "#D953
 SELECTED_COLOR = "#1A6FC4"  # the accent: the selected feature is the one thing highlighted on the map
 
 
-def base_map(center, basemap: str, boundary_geojson: str | None, osm_layers=(), grid_breaks=None,
-             grid_zoning: str | None = None, grid_classes=None, grid_title: str = "Predicted TL/m² (grid)",
-             bounds=None):
-    """The map every page starts from: optional basemap, value grid, district outline, OSM reference layers and a
-    metric scale bar. `bounds` ([[south, west], [north, east]]) opens the map on the whole district.
+def base_map(center, basemap: str, boundary_geojson: str | None, osm_layers=(), grid_layer=None, bounds=None):
+    """The map every page starts from: optional basemap, a grid layer ((rgba, bounds, legend section), from
+    price_layer / index_layer), district outline, OSM reference layers and a metric scale bar. `bounds`
+    ([[south, west], [north, east]]) opens the map on the whole district.
     Returns (map, legend sections); add page layers, then call `finish_map`."""
     fmap = new_map(location=center, zoom_start=10, tiles=None, prefer_canvas=True)
     if bounds is not None:
@@ -250,12 +242,10 @@ def base_map(center, basemap: str, boundary_geojson: str | None, osm_layers=(), 
         tiles, attr = BASEMAPS[basemap]
         folium.TileLayer(tiles, attr=attr, name=basemap).add_to(fmap)
     legend = []
-    if grid_breaks is not None and add_grid(fmap, grid_breaks, grid_zoning, grid_classes):
-        items = price_items(grid_breaks)
-        if grid_classes is not None:
-            items = [it for i, it in enumerate(items) if i in set(grid_classes)]
-        legend.append((grid_title, [(c, lbl, "square") for c, lbl in items]
-                       + [(NO_VALUE_GREY, "Outside training range", "square")]))
+    if grid_layer is not None:
+        rgba, img_bounds, section = grid_layer
+        add_image(fmap, rgba, img_bounds, section[0])
+        legend.append(section)
     if boundary_geojson is not None:
         folium.GeoJson(boundary_geojson, name="Manavgat district", control=False, interactive=False,
                        style_function=lambda _: {"fill": False, "color": "#2A2F36", "weight": 1.8,

@@ -13,6 +13,7 @@ Outputs
   data/processed/prediction_grid.tif     4 bands: predicted, low (10 %), high (90 %) TL/m², extrapolated flag
   data/processed/prediction_grid.gpkg    the same values as grid-cell polygons (for QGIS / the app)
   data/processed/prediction_grid_zoning.tif  predicted TL/m2 of the same parcel under each zoning (one band each)
+  data/processed/grid_features.parquet + grid_meta.json  every cell's location features (the app re-predicts from them)
   docs/figures/prediction_map.png        map for the report
 """
 
@@ -30,6 +31,7 @@ sys.path.insert(0, str(ROOT))
 
 from valuation.dataset import location_features  # noqa: E402
 from valuation.features import PROJECTED_CRS, DistanceLayers  # noqa: E402
+from valuation.grid import save_grid  # noqa: E402
 from valuation.modelling import predict_unit_price  # noqa: E402
 from valuation.rasters import RASTER_DIR, RasterLayers  # noqa: E402
 
@@ -81,6 +83,10 @@ def main() -> None:
     t = time.time()
     lon, lat = Transformer.from_crs(PROJECTED_CRS, "EPSG:4326", always_xy=True).transform(x, y)
     feats = location_features(lon, lat, DistanceLayers.load(), RasterLayers.load(args.rasters))
+    # Store the cells' location features once: the app re-predicts the district with any model from them
+    grid_rows, grid_cols = np.nonzero(inside)  # same (row-major) order as the cell centres
+    save_grid(feats.assign(longitude=lon, latitude=lat), grid_rows, grid_cols,
+              {"cell": args.cell, "left": left, "top": top, "rows": rows, "cols": cols})
     for col, value in bundle["reference_parcel"].items():
         feats[col] = value
     pred = predict_unit_price(bundle, feats)

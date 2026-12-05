@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from valuation import storage, valuer  # noqa: E402
+import maplayers  # noqa: E402
+from valuation import grid, storage, valuer  # noqa: E402
 from valuation.features import DistanceLayers  # noqa: E402
 
 DISCLAIMER = ("The results are guidance only. They are not an official appraisal by a licensed valuation expert.")
@@ -55,8 +56,49 @@ def _bundle(path: str, mtime: float):
 
 
 def model_bundle(path: Path = valuer.MODEL_PATH) -> dict | None:
-    """The current trained model, or None if none has been trained yet."""
+    """The shipped trained model (version 1), or None if none has been trained yet."""
     return _bundle(str(path), _mtime(path)) if Path(path).exists() else None
+
+
+def active_model() -> dict | None:
+    """The model every page uses: the visitor's retrained version if they made one (kept in their own session,
+    see the Data & model page), else the shipped model."""
+    return st.session_state.get("model_override") or model_bundle()
+
+
+def model_key(bundle: dict) -> str:
+    """A name that changes whenever the model does (cache key for everything predicted with it)."""
+    return str(bundle.get("version") or f"v1|{bundle.get('trained_on')}|{bundle.get('n_train')}|"
+                                       f"{bundle.get('model_name')}")
+
+
+@st.cache_resource(show_spinner="Loading the prediction grid ...")
+def _grid(mtime: float):
+    return grid.load_grid()
+
+
+def grid_cells():
+    """(cells with their location features, grid geometry), or None before predict_grid.py has run."""
+    return _grid(_mtime(grid.GRID_FEATURES))
+
+
+@st.cache_data(max_entries=48, show_spinner="Predicting the district ...")
+def grid_prediction(key: str, _bundle: dict, zoning: str | None = None, parcel_items: tuple = ()):
+    """Predicted TL/m² of the reference parcel (optionally another zoning / parcel details) in every grid cell."""
+    cells, _ = grid_cells()
+    return grid.predict_cells(_bundle, cells, zoning=zoning, parcel=dict(parcel_items) or None)
+
+
+def price_grid_layer(bundle: dict, breaks, zoning: str | None = None, shown=None, title: str | None = None):
+    """The value grid of `bundle` as a map layer for maplayers.base_map, or None without a stored grid."""
+    g = grid_cells()
+    if g is None:
+        return None
+    cells, meta = g
+    key = model_key(bundle)
+    pred = grid_prediction(key, bundle, zoning)
+    return maplayers.price_layer(f"{key}|{zoning}", pred["pred_tl_m2"], pred["extrapolated"], cells, meta, breaks,
+                                 shown, title or f"Predicted TL/m², {zoning or 'typical parcel'}")
 
 
 @st.cache_resource(show_spinner="Loading the OpenStreetMap layers ...")
