@@ -214,6 +214,20 @@ def index_layer(key: str, index, cells, meta: dict, median_tl_m2: float, shown=N
                           items + [(NO_VALUE_GREY, "Not indexed: outside training range", "square")])
 
 
+def change_layer(key: str, change_pct, cells, meta: dict, title: str = "Change in predicted TL/m²"):
+    """(rgba, bounds, legend section) of a scenario's % change per cell; cells that barely change are not drawn."""
+    from valuation.grid import to_raster
+    from valuation.scenario import CHANGE_COLORS, NO_CHANGE_CLASS, change_class, change_labels
+
+    cls = change_class(change_pct).astype(np.float32)
+    cls[cls == NO_CHANGE_CLASS] = HIDDEN
+    present = set(np.unique(cls[cls >= 0]).astype(int))
+    rgba, bounds = class_image(f"change|{key}", to_raster(cls, cells, meta), json.dumps(meta),
+                               tuple(CHANGE_COLORS), alpha=190)
+    items = [(c, lbl, "square") for i, (c, lbl) in enumerate(zip(CHANGE_COLORS, change_labels())) if i in present]
+    return rgba, bounds, (title, items or [("#FFFFFF", "No cell changes by 1 % or more", "square")])
+
+
 def add_image(fmap, rgba, bounds, name: str) -> None:
     folium.raster_layers.ImageOverlay(rgba, bounds=bounds, mercator_project=True, name=name, interactive=False,
                                       zindex=1).add_to(fmap)

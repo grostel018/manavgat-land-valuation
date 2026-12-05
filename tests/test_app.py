@@ -256,3 +256,59 @@ def test_price_index_click_mahalle_level_and_zoning(pi):
     pi.selectbox(key="pi_zoning").set_value("Residential").run()
     assert not pi.exception and pi.metric[0].value != before  # residential land is valued higher
     assert any(b.label == "Index per mahalle (CSV)" for b in pi.get("download_button"))
+
+
+# ----------------------------------------------------------------------------- Scenarios
+@pytest.fixture
+def sc():
+    at = AppTest.from_file(APP, default_timeout=90).run()
+    return at.switch_page("app_pages/scenarios.py").run()
+
+
+def _metric(at, label):
+    return next(m for m in at.metric if m.label == label)
+
+
+@needs_model
+def test_scenarios_start_with_a_prompt(sc):
+    assert not sc.exception and not sc.metric
+    assert any("place a parcel" in m.value for m in sc.markdown)
+
+
+@needs_model
+def test_scenario_zoning_change_moves_the_parcel_value(sc):
+    sc.session_state["sc_pending"] = ("parcel", 36.78, 31.45)
+    sc.run()
+    assert not sc.exception
+    assert _metric(sc, "Before, TL/m²").value == _metric(sc, "After, TL/m²").value  # nothing changed yet
+    current = sc.selectbox(key="sc_zoning").value
+    other = next(z for z in sc.selectbox(key="sc_zoning").options if z != current)
+    sc.selectbox(key="sc_zoning").set_value(other).run()
+    assert not sc.exception and _metric(sc, "Before, TL/m²").value != _metric(sc, "After, TL/m²").value
+    assert "Zoning" in sc.table[0].value.index
+
+
+@needs_model
+@pytest.mark.skipif(not grid.GRID_FEATURES.exists(), reason="no stored grid yet (run predict_grid.py)")
+def test_scenario_new_park_changes_the_distance_and_the_change_map(sc):
+    sc.session_state["sc_pending"] = ("parcel", 36.78, 31.45)
+    sc.run()
+    sc.session_state["sc_pending"] = ("Park", 36.7801, 31.4501)  # a new park on the parcel
+    sc.run()
+    assert not sc.exception and len(sc.session_state["sc_features"]) == 1
+    changed = sc.table[0].value
+    assert "Distance: park" in changed.index and changed.loc["Distance: park", "After"] == "0.01 km"
+    assert int(_metric(sc, "Cells changed").value.replace(",", "")) >= 0
+    assert any(b.label == "Download scenario (CSV)" for b in sc.get("download_button"))
+
+
+@needs_model
+def test_scenario_road_needs_two_clicks_then_finish(sc):
+    sc.segmented_control(key="sc_mode").set_value("Add a feature").run()  # enables the feature list
+    sc.selectbox(key="sc_kind").set_value("Main road").run()
+    for lat in (36.80, 36.82):
+        sc.session_state["sc_pending"] = ("Main road", lat, 31.40)
+        sc.run()
+    assert len(sc.session_state["sc_draft"]) == 2 and not sc.session_state["sc_features"]
+    next(b for b in sc.button if b.label == "Finish road").click().run()
+    assert not sc.exception and sc.session_state["sc_features"][0]["kind"] == "Main road"
