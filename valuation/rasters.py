@@ -20,6 +20,7 @@ from valuation.features import PROJECTED_CRS, ROOT
 RASTER_DIR = ROOT / "data" / "raw" / "gee"
 BUFFER_M = 250.0
 NODATA = -9999.0  # written by gee_export.py for float layers; land cover uses 0 (not a WorldCover class)
+WINDOW_MARGIN_M = 1000.0  # extra read around points in RasterLayers.around: covers coarse pixels (night lights ~464 m)
 CHUNK = 2000  # points per gather step, keeps memory flat for the prediction grid
 INDEX_LAYERS = {"ndvi", "ndbi", "mndwi", "ndmi", "savi", "evi", "bsi"}  # spectral indices: valid only within -1..1
 INDEX_RANGE = (-1.0, 1.0)
@@ -79,16 +80,31 @@ class Raster:
             self.valid &= (data >= valid_range[0]) & (data <= valid_range[1])
 
     @classmethod
-    def open(cls, path: Path, nodata=NODATA, valid_range=None) -> "Raster":
+    def open(cls, path: Path, nodata=NODATA, valid_range=None, bounds=None) -> "Raster":
+        """Read the whole file, or with `bounds` (minx, miny, maxx, maxy in PROJECTED_CRS) only the pixels
+        that touch that box. Pixels keep their positions, so the values sampled are the same either way."""
         import rasterio
+        from rasterio.windows import Window
 
         with rasterio.open(path) as src:
             if src.crs is None or src.crs.to_string() != PROJECTED_CRS:
                 raise ValueError(f"{Path(path).name} must be in {PROJECTED_CRS} (found {src.crs}).")
-            return cls(src.read(1), src.transform, src.nodata if src.nodata is not None else nodata, valid_range)
+            nd = src.nodata if src.nodata is not None else nodata
+            if bounds is None:
+                return cls(src.read(1), src.transform, nd, valid_range)
+            minx, miny, maxx, maxy = bounds
+            inv = ~src.transform
+            (c0, r0), (c1, r1) = inv @ (minx, maxy), inv @ (maxx, miny)
+            col0, row0 = max(int(np.floor(min(c0, c1))), 0), max(int(np.floor(min(r0, r1))), 0)
+            col1 = min(int(np.ceil(max(c0, c1))), src.width)
+            row1 = min(int(np.ceil(max(r0, r1))), src.height)
+            if col1 <= col0 or row1 <= row0:  # the box is outside this raster: one no-data pixel
+                return cls(np.full((1, 1), nd, src.dtypes[0]), src.transform, nd, valid_range)
+            window = Window(col0, row0, col1 - col0, row1 - row0)
+            return cls(src.read(1, window=window), src.window_transform(window), nd, valid_range)
 
     @classmethod
-    def open_tiles(cls, paths: list[Path], nodata=NODATA, valid_range=None) -> "Raster":
+    def open_tiles(cls, paths: list[Path], nodata=NODATA, valid_range=None, bounds=None) -> "Raster":
         import rasterio
         from rasterio.merge import merge
 
@@ -96,7 +112,13 @@ class Raster:
         try:
             if any(s.crs is None or s.crs.to_string() != PROJECTED_CRS for s in srcs):
                 raise ValueError(f"{Path(paths[0]).name}: tiles must be in {PROJECTED_CRS}.")
-            mosaic, transform = merge(srcs, nodata=nodata)
+            if bounds is not None:  # snap the box outward to the tiles' pixel grid, so pixels do not shift
+                t = srcs[0].transform
+                px, py = abs(t.a), abs(t.e)
+                minx, miny, maxx, maxy = bounds
+                bounds = (t.c + np.floor((minx - t.c) / px) * px, t.f - np.ceil((t.f - miny) / py) * py,
+                          t.c + np.ceil((maxx - t.c) / px) * px, t.f - np.floor((t.f - maxy) / py) * py)
+            mosaic, transform = merge(srcs, nodata=nodata, bounds=bounds)
         finally:
             for s in srcs:
                 s.close()
@@ -153,7 +175,8 @@ class RasterLayers:
         return [name for name in RASTER_LAYERS if name not in self.rasters]
 
     @classmethod
-    def load(cls, folder: Path = RASTER_DIR) -> "RasterLayers":
+    def load(cls, folder: Path = RASTER_DIR, bounds=None) -> "RasterLayers":
+        """All layers in `folder`; with `bounds` (minx, miny, maxx, maxy) only that part of each (see `around`)."""
         rasters = {}
         for name, spec in RASTER_LAYERS.items():
             nodata = 0 if spec.get("categorical") else NODATA
@@ -161,14 +184,26 @@ class RasterLayers:
             tiles = sorted(Path(folder).glob(f"{name}-*.tif"))  # large Drive exports are split into tiles
             valid_range = INDEX_RANGE if name in INDEX_LAYERS else None
             if path.exists():
-                raster = Raster.open(path, nodata=nodata, valid_range=valid_range)
+                raster = Raster.open(path, nodata=nodata, valid_range=valid_range, bounds=bounds)
             elif tiles:
-                raster = Raster.open_tiles(tiles, nodata=nodata, valid_range=valid_range)
+                raster = Raster.open_tiles(tiles, nodata=nodata, valid_range=valid_range, bounds=bounds)
             else:
                 continue
             if raster.valid.any():  # a fully empty file (a failed export) counts as missing, not as data
                 rasters[name] = raster
         return cls(rasters)
+
+    @classmethod
+    def around(cls, x, y, folder: Path = RASTER_DIR, radius_m: float = BUFFER_M,
+               margin_m: float = WINDOW_MARGIN_M) -> "RasterLayers":
+        """Only the pixels near the given points (PROJECTED_CRS): what the app reads for a click, instead of
+        holding every full GeoTIFF in memory. Sampling it gives the same values as the full layers."""
+        x, y = np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(y, float))
+        ok = np.isfinite(x) & np.isfinite(y)
+        if not ok.any():
+            return cls({})
+        pad = radius_m + margin_m
+        return cls.load(folder, bounds=(x[ok].min() - pad, y[ok].min() - pad, x[ok].max() + pad, y[ok].max() + pad))
 
     def sample(self, x, y, radius_m: float = BUFFER_M) -> pd.DataFrame:
         n = len(np.atleast_1d(x))

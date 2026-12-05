@@ -1,0 +1,167 @@
+"""UI tests of the web app (app/app.py) with Streamlit's AppTest.
+
+They run the real app in-process against the current model and dataset (models/, data/processed/, both
+git-ignored), so they are skipped on a checkout where the model has not been trained yet.
+"""
+
+from pathlib import Path
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from valuation import storage, valuer
+
+APP = str(Path(__file__).resolve().parent.parent / "app" / "app.py")
+PAGES = ["app_pages/valuation_map.py", "app_pages/find_land.py", "app_pages/scenarios.py",
+         "app_pages/price_index.py", "app_pages/data_model.py"]
+needs_model = pytest.mark.skipif(not (valuer.MODEL_PATH.exists() and valuer.VALUE_POINTS_CSV.exists()),
+                                 reason="no trained model / dataset (run build_dataset.py + train_models.py)")
+
+
+def _text(at) -> str:
+    parts = [e.value for e in [*at.markdown, *at.caption, *at.subheader, *at.header, *at.info, *at.warning,
+                               *at.success, *at.error]]
+    return "\n".join(str(p) for p in parts)
+
+
+def _button(at, label):
+    return next(b for b in at.button if b.label == label)
+
+
+@pytest.fixture
+def at():
+    return AppTest.from_file(APP, default_timeout=60).run()
+
+
+@needs_model
+@pytest.mark.parametrize("page", PAGES)
+def test_every_page_shows_title_members_supervisor_and_disclaimer(at, page):
+    at.switch_page(page).run()
+    assert not at.exception
+    text = _text(at)
+    project = storage.load_project()
+    assert project["title"] in text and project["supervisor"] in text
+    for m in project["members"]:
+        assert m["name"] in text
+    assert "guidance only" in text and "licensed valuation expert" in text
+
+
+@needs_model
+def test_map_page_starts_with_a_prompt_and_model_info(at):
+    assert not at.exception
+    text = _text(at)
+    assert "Click any location" in text and "spatial-CV R²" in text
+    assert not at.metric
+
+
+@needs_model
+def test_choosing_a_listing_shows_value_details_and_fair_price(at):
+    listings = valuer.load_public_listings(None)
+    pid = listings.point_id.iloc[0]
+    at.selectbox(key="vm_pick").set_value(pid).run()
+    assert not at.exception
+    assert at.metric[0].label == "Predicted TL/m²" and float(at.metric[0].value.replace(",", "")) > 0
+    assert at.number_input(key="vm_area").value == pytest.approx(listings.area_m2.iloc[0])
+    assert at.number_input(key="vm_asking").value == pytest.approx(listings.price_tl.iloc[0])
+    labels = {a.title if hasattr(a, "title") else None for a in [*at.success, *at.info, *at.error]}
+    assert labels & {"Underpriced", "Fair", "Overpriced"}
+    assert at.dataframe, "comparable listings"
+    nearest = valuer.comparables(listings, listings.longitude.iloc[0], listings.latitude.iloc[0], exclude=pid)
+    assert len(at.dataframe[0].value) == 5 == len(nearest) and pid not in set(nearest.point_id)
+    assert at.table, "listing details table"
+    text = _text(at) + "\n".join(str(t.value) for t in at.table)
+    assert "sahibinden.com/ilan" not in text  # no private listing links
+
+
+@needs_model
+def test_clicking_a_location_values_it_and_fair_price_follows_the_asking_price(at):
+    at.session_state["vm_pending"] = {"kind": "location", "id": None, "lat": 36.78, "lon": 31.45}  # near Manavgat
+    at.run()
+    assert not at.exception
+    assert at.metric[0].label == "Predicted TL/m²"
+    pred = float(at.metric[0].value.replace(",", ""))
+    area = at.number_input(key="vm_area").value
+    at.number_input(key="vm_asking").set_value(round(pred * area * 2)).run()  # twice the predicted value
+    assert any(e.title == "Overpriced" for e in at.error)
+    at.number_input(key="vm_asking").set_value(round(pred * area * 0.5)).run()
+    assert any(e.title == "Underpriced" for e in at.success)
+
+
+@needs_model
+def test_changing_parcel_details_changes_the_value(at):
+    at.session_state["vm_pending"] = {"kind": "location", "id": None, "lat": 36.78, "lon": 31.45}
+    at.run()
+    before = at.metric[0].value
+    zonings = at.selectbox(key="vm_zoning").options
+    other = next(z for z in zonings if z != at.selectbox(key="vm_zoning").value)
+    at.selectbox(key="vm_zoning").set_value(other)
+    _button(at, "Apply").click().run()  # parcel details apply on submit, like a properties panel
+    assert not at.exception and at.metric[0].value != before
+    _button(at, "Revert").click().run()  # back to the default parcel
+    assert at.selectbox(key="vm_zoning").value != other and at.metric[0].value == before
+
+
+@needs_model
+def test_a_click_outside_the_district_is_not_valued(at):
+    at.session_state["vm_pending"] = {"kind": "location", "id": None, "lat": 39.9, "lon": 32.85}  # Ankara
+    at.run()
+    assert not at.exception and not at.metric
+    assert any("outside Manavgat" in w.value for w in at.warning)
+
+
+@pytest.mark.skipif(not (valuer.ROOT / "data" / "processed" / "prediction_grid.tif").exists(), reason="no grid yet")
+def test_grid_overlay_is_clipped_to_the_district_and_covers_the_coast():
+    import sys
+
+    sys.path.insert(0, str(Path(APP).parent))
+    import maplayers
+
+    rgba, ((south, west), (north, east)) = maplayers.grid_image.__wrapped__(0.0, (1000.0, 2000.0, 3000.0, 4000.0))
+    h, w = rgba.shape[:2]
+
+    def alpha(lat, lon):  # the overlay is drawn linear in latitude (mercator_project re-projects it)
+        return rgba[int((north - lat) / (north - south) * h), int((lon - west) / (east - west) * w), 3]
+
+    assert alpha(36.70, 31.45) == 0       # the sea south of Manavgat: transparent
+    assert alpha(36.79, 31.44) > 0        # Manavgat town: valued
+    assert alpha(36.7685, 31.3890) > 0    # Side old town, on the coast: covered up to the shore
+
+
+# Basemap tiles are the one allowed online part (brief: an optional background layer); nothing else may be fetched.
+BASEMAP_HOSTS = {"server.arcgisonline.com", "tile.openstreetmap.org", "{s}.tile.openstreetmap.org"}
+
+
+def _fetched_hosts(html: str) -> set[str]:
+    """Hosts the browser would actually request: script / link / img sources, CSS url() and @import.
+    (Links inside library comments or XML namespaces are never fetched, so they do not count.)"""
+    import re
+
+    q = "[" + chr(34) + chr(39) + "]"  # a quote, either kind
+    patterns = [r"(?:src|href)\s*=\s*" + q + r"https?://([^/" + chr(34) + chr(39) + r"]+)",
+                r"url\(\s*" + q + r"?https?://([^/" + chr(34) + chr(39) + r")]+)",
+                r"@import\s+" + q + r"https?://([^/" + chr(34) + chr(39) + r"]+)"]
+    return {h for pat in patterns for h in re.findall(pat, html)}
+
+
+def test_map_page_embeds_leaflet_and_fetches_nothing_but_the_optional_basemap():
+    import sys
+
+    sys.path.insert(0, str(Path(APP).parent))
+    import maplayers
+    from folium.plugins import Fullscreen, MeasureControl, MousePosition
+
+    fmap = maplayers.new_map(location=(36.8, 31.4), zoom_start=10, tiles=None)
+    for control in (Fullscreen(), MeasureControl(), MousePosition()):
+        control.add_to(fmap)
+    fmap.add_child(maplayers.ScaleBar())
+    fmap.add_child(maplayers.Legend([("Test", [("#FFFFB2", "< 1", "square")])]))
+    html = fmap.get_root().render()
+    assert "data:text/javascript;base64," in html  # Leaflet travels inside the page
+    assert _fetched_hosts('<script src="https://cdn.example.net/a.js"></script>') == {"cdn.example.net"}  # self-check
+    stray = _fetched_hosts(html) - BASEMAP_HOSTS - {"leafletjs.com"}  # the "Leaflet" attribution is a link, not a fetch
+    assert not stray, f"the map page would fetch from {stray}"
+
+
+def test_app_theme_loads_no_web_fonts():
+    config = (Path(APP).parent / ".streamlit" / "config.toml").read_text(encoding="utf-8")
+    assert "http" not in config.split("[theme]")[1].split("[client]")[0]

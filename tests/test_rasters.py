@@ -79,3 +79,26 @@ def test_wrong_crs_is_rejected(tmp_path):
     _write(tmp_path / "ndvi.tif", np.ones((5, 5), np.float32), crs="EPSG:4326")
     with pytest.raises(ValueError, match="EPSG:32636"):
         RasterLayers.load(tmp_path)
+
+
+def test_window_read_samples_the_same_values_as_the_full_layer(tmp_path):
+    rng = np.random.default_rng(0)
+    data = rng.random((200, 300)).astype(np.float32)
+    _write(tmp_path / "ndvi.tif", data)
+    lc = rng.choice(np.array([10, 40, 50], np.uint8), size=(200, 300))
+    _write(tmp_path / "land_cover.tif", lc, nodata=0)
+    left, right = data[:, :150].copy(), data[:, 150:].copy()
+    _write(tmp_path / "slope-0000000000-0000000000.tif", left)
+    _write(tmp_path / "slope-0000000000-0000000150.tif", right, transform=from_origin(1500, 1000, 10, 10))
+    x, y = np.array([1234.5, 1490.0, 2995.0]), np.array([-503.2, 10.0, -995.0])  # incl. edge + tile seam
+    full = RasterLayers.load(tmp_path).sample(x, y, 50)
+    near = RasterLayers.around(x, y, tmp_path, radius_m=50, margin_m=20)
+    assert near.rasters["ndvi"].data.size < data.size  # only a window was read
+    win = near.sample(x, y, 50)
+    np.testing.assert_allclose(win.to_numpy(float), full.to_numpy(float), equal_nan=True)
+
+
+def test_window_outside_the_raster_gives_nan(tmp_path):
+    _write(tmp_path / "ndvi.tif", np.ones((20, 20), np.float32))
+    out = RasterLayers.around([50_000], [50_000], tmp_path).sample([50_000], [50_000])
+    assert np.isnan(out.ndvi.iloc[0])

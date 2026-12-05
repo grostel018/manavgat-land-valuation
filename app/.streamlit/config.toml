@@ -1,0 +1,60 @@
+# Look of the web app: a light GIS workbench (layers panel | map | properties panel), as in desktop and web GIS
+# tools (ArcGIS, QGIS, Felt): white panels, thin grey rules, one blue accent for active controls, compact type and a
+# monospaced face for coordinates. It sits next to app/app.py, so it overrides the collection form's look
+# (.streamlit/config.toml in the repository root) for this app only.
+# Light only: the dark keys of the root config are set to the same light colours, so both modes look the same.
+
+[theme]
+base = "light"
+baseFontSize = 14
+headingFontSizes = ["26px", "20px", "16px", "14px", "13px", "12px"]
+headingFontWeights = [600, 600, 500, 500, 500, 500]
+metricValueFontSize = "24px"
+metricValueFontWeight = 500
+baseRadius = "small"
+paddingTop = "1.5rem"  # gap under the top navigation: compact, like a GIS window
+buttonRadius = "small"
+showWidgetBorder = true
+showSidebarBorder = true
+primaryColor = "#1A6FC4"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3F5F8"
+textColor = "#2A2F36"
+borderColor = "#DDE1E6"
+linkColor = "#1A6FC4"
+codeBackgroundColor = "#F3F5F8"
+codeTextColor = "#2A2F36"
+dataframeHeaderBackgroundColor = "#F3F5F8"
+dataframeBorderColor = "#E6E9ED"
+chartCategoricalColors = ["#1A6FC4", "#3BB2A5", "#F2A93B", "#D9534F", "#7E6BC4", "#5C6773"]
+
+[theme.light]
+primaryColor = "#1A6FC4"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3F5F8"
+textColor = "#2A2F36"
+borderColor = "#DDE1E6"
+linkColor = "#1A6FC4"
+
+[theme.dark]
+primaryColor = "#1A6FC4"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3F5F8"
+textColor = "#2A2F36"
+borderColor = "#DDE1E6"
+linkColor = "#1A6FC4"
+
+[theme.light.sidebar]
+backgroundColor = "#F3F5F8"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#2A2F36"
+borderColor = "#DDE1E6"
+
+[theme.dark.sidebar]
+backgroundColor = "#F3F5F8"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#2A2F36"
+borderColor = "#DDE1E6"
+
+[client]
+toolbarMode = "minimal"
