@@ -81,6 +81,16 @@ def boundary():
 
 
 @st.cache_data(show_spinner=False)
+def district_bounds() -> list | None:
+    """[[south, west], [north, east]] of the district, to open maps on all of it."""
+    b = boundary()
+    if b is None:
+        return None
+    west, south, east, north = b.bounds
+    return [[south, west], [north, east]]
+
+
+@st.cache_data(show_spinner=False)
 def boundary_geojson() -> str | None:
     return valuer.BOUNDARY_GEOJSON.read_text(encoding="utf-8") if valuer.BOUNDARY_GEOJSON.exists() else None
 

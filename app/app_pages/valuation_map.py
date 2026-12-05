@@ -16,7 +16,6 @@ import folium
 import numpy as np
 import pandas as pd
 import streamlit as st
-from folium.plugins import Fullscreen, MeasureControl, MousePosition
 from streamlit_folium import st_folium
 
 import maplayers
@@ -34,13 +33,7 @@ LABEL_STYLE = {  # fair-price label -> (alert, icon, wording)
     "Fair": (st.info, ":material/check_circle:", "within"),
     "Overpriced": (st.error, ":material/trending_up:", "above"),
 }
-FAIR_COLORS = {"Underpriced": "#2E9E5B", "Fair": "#1A6FC4", "Overpriced": "#D9534F", "No prediction": "#B8BEC6"}
-SELECTED_COLOR = "#1A6FC4"  # the accent: the selected feature is the one thing highlighted on the map
-BASEMAPS = {
-    "Streets": ("OpenStreetMap", None),
-    "Satellite": ("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-                  "Esri World Imagery"),
-}
+FAIR_COLORS, SELECTED_COLOR = maplayers.FAIR_COLORS, maplayers.SELECTED_COLOR
 
 bundle = shared.model_bundle()
 if bundle is None:
@@ -171,26 +164,10 @@ with map_col:
         st.button("Clear", icon=":material/close:", on_click=on_clear, disabled=ss.vm_sel is None,
                   help="Clear the selection")
 
-    fmap = maplayers.new_map(location=shared.MANAVGAT_CENTER, zoom_start=10, tiles=None, prefer_canvas=True)
-    fmap.add_child(maplayers.ScaleBar())
-    basemap = ss.get("vm_basemap") or "None"
-    if basemap in BASEMAPS:
-        tiles, attr = BASEMAPS[basemap]
-        folium.TileLayer(tiles, attr=attr, name=basemap).add_to(fmap)
-    legend = []
-    if show_grid and maplayers.add_grid(fmap, breaks):
-        legend.append(("Predicted TL/m² (grid)", [(c, lbl, "square") for c, lbl in
-                                                  maplayers.price_items(breaks)]
-                       + [(maplayers.NO_VALUE_GREY, "Outside training range", "square")]))
-    if show_boundary and (gj := shared.boundary_geojson()) is not None:
-        folium.GeoJson(gj, name="Manavgat district", control=False, interactive=False,
-                       style_function=lambda _: {"fill": False, "color": "#2A2F36", "weight": 1.8,
-                                                 "dashArray": "6 4"}).add_to(fmap)
-    for layer in osm_on:
-        maplayers.add_osm_layer(fmap, layer)
-    if osm_on:
-        legend.append(("Reference (OSM)", [(maplayers.OSM_STYLE[layer][1], maplayers.OSM_STYLE[layer][0],
-                                            maplayers.OSM_STYLE[layer][2]) for layer in osm_on]))
+    fmap, legend = maplayers.base_map(
+        shared.MANAVGAT_CENTER, ss.get("vm_basemap") or "None",
+        shared.boundary_geojson() if show_boundary else None, osm_on, breaks if show_grid else None,
+        bounds=shared.district_bounds())
     if show_listings and len(priced):
         if symbol == "Zoning":
             colors = priced["zoning"].map(zoning_color).fillna("#B8BEC6")
@@ -213,13 +190,7 @@ with map_col:
                 fill_color=color,
                 tooltip=f"<b>{r.point_id}</b> · {r.zoning}<br>{r.area_m2:,.0f} m² · {r.unit_tl_m2:,.0f} TL/m²",
             ).add_to(group)
-    if legend:
-        fmap.add_child(maplayers.Legend(legend))
-    Fullscreen(position="topright").add_to(fmap)
-    MeasureControl(position="topright", primary_length_unit="meters", secondary_length_unit="kilometers",
-                   primary_area_unit="sqmeters", secondary_area_unit="hectares").add_to(fmap)
-    MousePosition(position="bottomright", separator="  ·  ", prefix="WGS 84 lat, lng", num_digits=5,
-                  lng_first=False, empty_string="").add_to(fmap)
+    maplayers.finish_map(fmap, legend)
 
     selected = folium.FeatureGroup(name="Selected")  # redrawn without reloading the map, so the view stays
     if ss.vm_sel:

@@ -100,3 +100,39 @@ def test_out_of_fold_predictions_are_not_used_after_point_ids_were_renumbered():
                        "pred_Ridge regression": [900.0, 2600.0]})                            # listing
     out = valuer.public_listings(vp, cv, "Ridge regression")
     assert out.oof_tl_m2.iloc[0] == 900.0 and np.isnan(out.oof_tl_m2.iloc[1])
+
+
+def _search_frame():
+    return pd.DataFrame({
+        "point_id": ["A", "B", "C", "D"], "price_tl": [1e6, 3e6, 2e6, 5e5], "area_m2": [500, 1000, 400, 250],
+        "unit_tl_m2": [2000.0, 3000.0, 5000.0, 2000.0], "oof_tl_m2": [2500.0, 3000.0, 4000.0, np.nan],
+        "zoning": ["Residential", "Agricultural Field", "Residential", "Residential"],
+        "title_deed": ["Separate Title", "Shared Title", "Separate Title", "Separate Title"]})
+
+
+def test_value_classes_follow_the_fair_band():
+    out = valuer.value_classes([800, 1000, 1200, 500], [1000, 1000, 1000, np.nan], 0.15)
+    assert list(out) == ["Underpriced", "Fair", "Overpriced", "No prediction"]
+
+
+def test_search_ranks_best_value_first_and_puts_unpredicted_last():
+    out = valuer.search_listings(_search_frame())
+    assert list(out.point_id) == ["A", "B", "C", "D"] and list(out["rank"]) == [1, 2, 3, 4]
+    assert out.value_ratio.iloc[0] == pytest.approx(0.8) and out.difference_pct.iloc[2] == pytest.approx(25.0)
+    assert list(out.value_class) == ["Underpriced", "Fair", "Overpriced", "No prediction"]
+
+
+def test_search_filters_budget_area_zoning_title_and_class():
+    df = _search_frame()
+    assert list(valuer.search_listings(df, max_budget_tl=2e6).point_id) == ["A", "C", "D"]
+    assert list(valuer.search_listings(df, area_m2=(300, 600)).point_id) == ["A", "C"]
+    assert list(valuer.search_listings(df, zonings=["Agricultural Field"]).point_id) == ["B"]
+    assert "B" not in set(valuer.search_listings(df, hide_shared_title=True).point_id)
+    assert list(valuer.search_listings(df, classes=["Underpriced", "Fair"]).point_id) == ["A", "B"]
+    assert valuer.search_listings(df, zonings=[]).empty
+
+
+def test_search_marks_gaps_beyond_the_models_usual_error():
+    out = valuer.search_listings(_search_frame(), log_residual_range=(np.log(0.9), np.log(1.2)))
+    flags = dict(zip(out.point_id, out.outside_range))
+    assert flags == {"A": True, "B": False, "C": True, "D": False}  # 0.80 < 0.9; 1.25 > 1.2; no prediction: no flag

@@ -165,3 +165,51 @@ def test_map_page_embeds_leaflet_and_fetches_nothing_but_the_optional_basemap():
 def test_app_theme_loads_no_web_fonts():
     config = (Path(APP).parent / ".streamlit" / "config.toml").read_text(encoding="utf-8")
     assert "http" not in config.split("[theme]")[1].split("[client]")[0]
+
+
+# ----------------------------------------------------------------------------- Find land
+@pytest.fixture
+def fl():
+    at = AppTest.from_file(APP, default_timeout=60).run()
+    return at.switch_page("app_pages/find_land.py").run()
+
+
+@needs_model
+def test_find_land_starts_with_every_listing_ranked_best_value_first(fl):
+    assert not fl.exception
+    listings = valuer.load_public_listings(None).dropna(subset=["latitude", "longitude", "unit_tl_m2"])
+    assert fl.metric[0].label == "Matches" and fl.metric[0].value == str(len(listings))
+    ranked = fl.dataframe[0].value
+    diffs = ranked["difference_pct"].dropna().to_list()
+    assert diffs == sorted(diffs)  # cheapest against the model's value first
+
+
+@needs_model
+def test_find_land_budget_and_zoning_narrow_the_search(fl):
+    fl.number_input(key="fl_budget").set_value(1_500_000).run()
+    ranked = fl.dataframe[0].value
+    assert not fl.exception and 0 < len(ranked) < int(fl.metric[0].value) + 1
+    assert (ranked["price_tl"] <= 1_500_000).all()
+    zone_of = valuer.load_public_listings(None).set_index("point_id")["zoning"]
+    zoning = zone_of[ranked["point_id"].iloc[0]]
+    fl.session_state["fl_zonings"] = [zoning]
+    fl.run()
+    assert set(zone_of[fl.dataframe[0].value["point_id"]]) == {zoning}
+
+
+@needs_model
+def test_find_land_with_no_match_says_so(fl):
+    fl.session_state["fl_classes"] = []
+    fl.run()
+    assert not fl.exception and not fl.dataframe
+    assert any("No listing matches" in m.value for m in fl.markdown)
+
+
+@needs_model
+def test_find_land_opens_a_listing_in_the_valuation_map(fl):
+    pid = fl.dataframe[0].value["point_id"].iloc[0]
+    fl.session_state["fl_sel"] = pid
+    fl.run()
+    next(b for b in fl.button if b.label == "Open in valuation map").click().run()
+    assert not fl.exception
+    assert fl.session_state["vm_sel"]["id"] == pid and fl.metric[0].label == "Predicted TL/m²"

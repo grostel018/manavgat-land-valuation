@@ -12,6 +12,7 @@ are flagged as extrapolated and drawn grey on the map.
 Outputs
   data/processed/prediction_grid.tif     4 bands: predicted, low (10 %), high (90 %) TL/m², extrapolated flag
   data/processed/prediction_grid.gpkg    the same values as grid-cell polygons (for QGIS / the app)
+  data/processed/prediction_grid_zoning.tif  predicted TL/m2 of the same parcel under each zoning (one band each)
   docs/figures/prediction_map.png        map for the report
 """
 
@@ -95,6 +96,22 @@ def main() -> None:
         dst.write(bands)
         dst.descriptions = ("predicted TL/m2", "low (10%) TL/m2", "high (90%) TL/m2",
                             "1 = outside training feature range (extrapolated)")
+
+    # The same reference parcel under every zoning the model knows (brief: "visualise ... predictions by imar
+    # durumu"). Location features are computed once; only the zoning column changes, so this is cheap.
+    zonings = list(bundle.get("categories", {}).get("zoning", []))
+    if zonings:
+        by_zoning = np.full((len(zonings), rows, cols), np.nan, dtype="float32")
+        for i, zoning in enumerate(zonings):
+            by_zoning[i][inside] = predict_unit_price(bundle, feats.assign(zoning=zoning))["pred_tl_m2"].to_numpy(
+                dtype="float32")
+        with rasterio.open(args.out_dir / "prediction_grid_zoning.tif", "w", driver="GTiff", height=rows,
+                           width=cols, count=len(zonings), dtype="float32", crs=PROJECTED_CRS,
+                           transform=from_origin(left, top, args.cell, args.cell), nodata=np.nan,
+                           compress="deflate") as dst:
+            dst.write(by_zoning)
+            dst.descriptions = tuple(zonings)
+        print(f"Saved prediction_grid_zoning.tif: the reference parcel under {len(zonings)} zonings.")
 
     half = args.cell / 2
     cells = gpd.GeoDataFrame(pred.round({"pred_tl_m2": 0, "low_tl_m2": 0, "high_tl_m2": 0}), geometry=[box(a - half, b - half, a + half, b + half) for a, b in zip(x, y)],

@@ -241,3 +241,61 @@ def class_breaks(values, n: int = 5) -> np.ndarray:
     v = np.asarray(values, float)
     v = v[np.isfinite(v)]
     return np.unique(np.quantile(v, np.linspace(0, 1, n + 1)[1:-1])) if len(v) else np.array([])
+
+
+# ----------------------------------------------------------------------------- search and best value
+VALUE_CLASSES = ("Underpriced", "Fair", "Overpriced", "No prediction")
+SHARED_TITLE = "Shared Title"
+
+
+def value_classes(asking_tl_m2, predicted_tl_m2, tolerance: float = FAIR_TOLERANCE) -> pd.Series:
+    """Fair-price class of each listing: asking vs predicted TL/m², with the same rule as `fair_price`."""
+    asking = pd.Series(asking_tl_m2, dtype=float).reset_index(drop=True)
+    pred = pd.Series(predicted_tl_m2, dtype=float).reset_index(drop=True)
+    diff = asking / pred.where(pred > 0) - 1.0
+    out = pd.Series("Fair", index=asking.index, dtype=object)
+    out[diff < -tolerance] = "Underpriced"
+    out[diff > tolerance] = "Overpriced"
+    out[diff.isna()] = "No prediction"
+    return out
+
+
+def search_listings(listings: pd.DataFrame, max_budget_tl: float | None = None,
+                    area_m2: tuple[float | None, float | None] = (None, None), zonings=None,
+                    hide_shared_title: bool = False, classes=None,
+                    tolerance: float = FAIR_TOLERANCE, log_residual_range: tuple[float, float] | None = None
+                    ) -> pd.DataFrame:
+    """Listings matching a buyer's search, best value first.
+
+    Value is judged against the listing's out-of-fold prediction (the model never saw its price):
+    `value_ratio` = asking / predicted TL/m², so 0.80 means 20 % below the model's value. Listings without a
+    prediction come last. `rank` numbers the result from 1. With `log_residual_range` (the bundle's 10 % / 90 %
+    out-of-fold log residuals), `outside_range` marks gaps larger than the model's usual error: there the model is
+    as likely to be wrong as the price is to be a bargain, so the listing needs a closer look.
+    """
+    df = listings.copy()
+    df["value_class"] = value_classes(df["unit_tl_m2"], df["oof_tl_m2"], tolerance).to_numpy()
+    df["value_ratio"] = df["unit_tl_m2"] / df["oof_tl_m2"].where(df["oof_tl_m2"] > 0)
+    df["difference_pct"] = (df["value_ratio"] - 1.0) * 100.0
+    df["outside_range"] = False
+    if log_residual_range is not None:
+        lo_ratio, hi_ratio = np.exp(log_residual_range[0]), np.exp(log_residual_range[1])
+        df["outside_range"] = (df["value_ratio"] < lo_ratio) | (df["value_ratio"] > hi_ratio)
+    keep = pd.Series(True, index=df.index)
+    if max_budget_tl:
+        keep &= df["price_tl"] <= max_budget_tl
+    lo, hi = area_m2
+    if lo:
+        keep &= df["area_m2"] >= lo
+    if hi:
+        keep &= df["area_m2"] <= hi
+    if zonings is not None:
+        keep &= df["zoning"].isin(list(zonings))
+    if hide_shared_title:
+        keep &= df["title_deed"] != SHARED_TITLE
+    if classes is not None:
+        keep &= df["value_class"].isin(list(classes))
+    out = df[keep].sort_values(["value_ratio", "price_tl"], na_position="last", kind="stable")
+    out = out.reset_index(drop=True)
+    out.insert(0, "rank", np.arange(1, len(out) + 1))
+    return out
