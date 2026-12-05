@@ -33,13 +33,17 @@ Listings are saved to `data/listings/listings_<collector>.csv` and shared throug
 
 **Full step-by-step instructions for collectors: [docs/COLLECTOR_GUIDE.md](docs/COLLECTOR_GUIDE.md).**
 
+## Notebook
+
+[`notebooks/01_pipeline_overview.ipynb`](notebooks/01_pipeline_overview.ipynb) walks through the results step by step (study area, listings, features, Moran's I and LISA, model comparison and SHAP, value map). It reads the outputs of the scripts, uses public columns only, and reruns in seconds after `build_dataset.py`, `train_models.py` and `predict_grid.py`.
+
 ## Web app (decision support)
 
 ```powershell
 .venv\Scripts\python -m streamlit run app/app.py
 ```
 
-Five pages (plan: [docs/PLAN.md](docs/PLAN.md), "Web app"). Ready now: **Valuation map**: click any location or a listing point to get the predicted TL/m² (with an 80 % range) and a fair-price check of an asking price. The app loads the current `models/valuation_model.joblib` and `data/processed/`, computes features locally (OSM layers + GeoTIFF windows, no Earth Engine or Google calls) and works without the online basemap.
+Five pages (plan: [docs/PLAN.md](docs/PLAN.md), "Web app"). Ready now: **Find land** (search by budget, area and zoning, best value against the model, filters by zoning and value class, value grid per zoning, CSV download) and **Valuation map**: click any location or a listing point to get the predicted TL/m² (with an 80 % range) and a fair-price check of an asking price. The app loads the current `models/valuation_model.joblib` and `data/processed/`, computes features locally (OSM layers + GeoTIFF windows, no Earth Engine or Google calls) and works without the online basemap.
 
 ## Checking and cleaning the listings
 

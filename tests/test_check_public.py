@@ -36,7 +36,7 @@ def test_the_current_code_and_docs_are_clean():
     root = Path(__file__).resolve().parent.parent
     numbers = check_public.real_listing_numbers(root / "data" / "listings")
     problems = []
-    for folder in ("app", "valuation", "scripts", "tests", "collector"):
+    for folder in ("app", "valuation", "scripts", "tests", "collector", "notebooks"):
         problems += check_public.scan_tree(root / folder, numbers)
     for doc in ("README.md", "docs/PLAN.md", "docs/STATUS.md", "docs/COLLECTOR_GUIDE.md", "docs/data_dictionary.md",
                 "docs/model_results.md"):
