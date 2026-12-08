@@ -100,6 +100,15 @@ def report(rows: list[dict], corrections, today: date) -> list[str]:
     lines.append("- Same block/parcel, different listing numbers (shares of one parcel or a repost): "
                  + ("; ".join(" & ".join(f"{r['ilan_no']} {float(r['area_m2']):,.0f} m²" for r in g) for g in same)
                     or "none"))
+    twins: dict[tuple, list[dict]] = {}
+    for r in fixed:
+        p, a = parse_tr_number(r.get("price_tl")), parse_tr_number(r.get("area_m2"))
+        if p and a:
+            twins.setdefault((p, a), []).append(r)
+    twin_groups = [g for g in twins.values() if len(g) > 1]
+    lines.append("- Same price and same area, different listing numbers (a repost unless the ads show different land): "
+                 + ("; ".join(" & ".join(f"{r['ilan_no']} ({r.get('neighbourhood')})" for r in g) for g in twin_groups)
+                    or "none"))
     unmapped = {k: sorted({r.get(f"{k}_site") for r in fixed if r.get(f"{k}_site")
                            and categorize(k, r.get(f"{k}_site")) is None}) for k in ("zoning", "title_deed", "listed_by")}
     lines.append("- Wording not grouped yet (add to valuation/terms.py): "
@@ -128,8 +137,10 @@ def main() -> None:
     ap.add_argument("--data-dir", type=Path, help="folder with listings_*.csv (default: data_dir in settings.toml)")
     ap.add_argument("--write", action="store_true", help=f"add the suggested fixes to {CORRECTIONS_PATH.name}")
     args = ap.parse_args()
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # Turkish letters crash the Windows console's default code page
 
-    data_dir = args.data_dir or storage.load_settings()["data_dir"]
+    data_dir =args.data_dir or storage.load_settings()["data_dir"]
     rows = storage.read_all(data_dir)
     if not rows:
         sys.exit(f"No listings found in {data_dir}.")
