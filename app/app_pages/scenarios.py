@@ -164,7 +164,7 @@ with left, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
     st.selectbox("Basemap", ["Streets", "Satellite", "None"], key="sc_basemap",
                  help="Online tiles, optional. With None the map uses only the app's own local layers.")
     show_change = st.checkbox("Change map", value=True, key="sc_show_change", disabled=g is None,
-                              help="% change of the typical parcel's predicted value in every 250 m cell.")
+                              help=f"% change of the typical parcel's predicted value in every {shared.grid_cell_label()} cell.")
     show_boundary = st.checkbox("District boundary", value=True, key="sc_show_boundary")
     osm_on = [layer for layer in ("main_roads", "coast")
               if st.checkbox(maplayers.OSM_STYLE[layer][0], value=True, key=f"sc_osm_{layer}")]

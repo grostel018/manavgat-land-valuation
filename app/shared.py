@@ -82,6 +82,12 @@ def grid_cells():
     return _grid(_mtime(grid.GRID_FEATURES))
 
 
+def grid_cell_label() -> str:
+    """The stored grid's cell size for labels, e.g. '100 m' (predict_grid.py --cell decides it)."""
+    g = grid_cells()
+    return f"{g[1]['cell']:,.0f} m" if g is not None else "grid"
+
+
 @st.cache_data(max_entries=48, show_spinner="Predicting the district ...")
 def grid_prediction(key: str, _bundle: dict, zoning: str | None = None, parcel_items: tuple = ()):
     """Predicted TL/m² of the reference parcel (optionally another zoning / parcel details) in every grid cell."""

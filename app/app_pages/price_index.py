@@ -118,7 +118,7 @@ index_col, map_col, details_col = st.columns([1.2, 3.2, 1.7], gap="small")
 with index_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
     shared.panel_title("Index")
     level = st.segmented_control("Level", ["Grid", "Mahalle"], default="Grid", key="pi_level", width="stretch",
-                                 help="Grid: one value per 250 m cell. Mahalle: the median index of the cells in "
+                                 help=f"Grid: one value per {shared.grid_cell_label()} cell. Mahalle: the median index of the cells in "
                                       "each mahalle or village area.") or "Grid"
     zoning = st.selectbox("Parcel zoning", [None, *bundle.get("categories", {}).get("zoning", [])], key="pi_zoning",
                           format_func=lambda z: f"Typical parcel ({reference.get('zoning', '?')})" if z is None else z,

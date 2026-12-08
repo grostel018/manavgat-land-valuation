@@ -82,8 +82,8 @@ with search_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
     st.selectbox("Basemap", ["Satellite", "Streets", "None"], key="fl_basemap",
                  help="Online tiles, optional. With None the map uses only the app's own local layers.")
     grid_ok = shared.grid_cells() is not None
-    show_grid = st.checkbox("Value grid, 250 m", value=False, key="fl_show_grid", disabled=not grid_ok,
-                            help="Predicted TL/m² of a typical parcel in every 250 m cell.")
+    show_grid = st.checkbox(f"Value grid, {shared.grid_cell_label()}", value=False, key="fl_show_grid", disabled=not grid_ok,
+                            help=f"Predicted TL/m² of a typical parcel in every {shared.grid_cell_label()} cell.")
     grid_options = [None, *bundle.get("categories", {}).get("zoning", [])]
     grid_zoning = st.selectbox("Grid parcel zoning", grid_options, key="fl_grid_zoning", disabled=not show_grid,
                                format_func=lambda z: f"Typical parcel ({reference_zoning})" if z is None else z,

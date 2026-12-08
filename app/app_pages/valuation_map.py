@@ -143,8 +143,8 @@ with layers_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
                           help="Fair-price class compares each asking price with the listing's out-of-fold "
                                "prediction and the fair band set in Properties.")
     grid_ok = shared.grid_cells() is not None
-    show_grid = st.checkbox("Value grid, 250 m", value=grid_ok, key="vm_show_grid", disabled=not grid_ok,
-                            help="Predicted TL/m² for a typical parcel in every 250 m cell. Grey cells lie outside "
+    show_grid = st.checkbox(f"Value grid, {shared.grid_cell_label()}", value=grid_ok, key="vm_show_grid", disabled=not grid_ok,
+                            help=f"Predicted TL/m² for a typical parcel in every {shared.grid_cell_label()} cell. Grey cells lie outside "
                                  "the range of the training data.")
     show_boundary = st.checkbox("District boundary", value=True, key="vm_show_boundary")
     st.divider()
