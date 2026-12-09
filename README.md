@@ -9,7 +9,7 @@
 
 ## Status
 
-Data frozen 8 Dec 2026 (300 listings). Final model: LightGBM, spatial-CV R² 0.671, RMSE 6,266 TL/m² ([docs/model_results.md](docs/model_results.md)). Report draft: [docs/REPORT.md](docs/REPORT.md) (PDF: `python scripts/build_report.py`). Decisions and plan: [docs/PLAN.md](docs/PLAN.md); progress: [docs/STATUS.md](docs/STATUS.md).
+Data frozen 8 Dec 2026 (300 listings). Final model: LightGBM, spatial-CV R² 0.671, RMSE 6,266 TL/m² ([docs/model_results.md](docs/model_results.md)). Report draft: [docs/REPORT.md](docs/REPORT.md) (PDF: `python scripts/build_report.py`). Decisions and plan: [docs/PLAN.md](docs/PLAN.md); progress: [docs/STATUS.md](docs/STATUS.md). What each member does until the deadline, and how to get the data files and run the app: [docs/TEAM_GUIDE.md](docs/TEAM_GUIDE.md).
 
 ## Setup
 
