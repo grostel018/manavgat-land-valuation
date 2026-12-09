@@ -68,6 +68,8 @@ def active_model() -> dict | None:
 
 def model_key(bundle: dict) -> str:
     """A name that changes whenever the model does (cache key for everything predicted with it)."""
+    if bundle.get("version_id"):  # a retrained version (unique even when two visitors retrain at the same minute)
+        return f"{bundle.get('version')}|{bundle['version_id']}"
     return str(bundle.get("version") or f"v1|{bundle.get('trained_on')}|{bundle.get('n_train')}|"
                                        f"{bundle.get('model_name')}")
 
@@ -118,7 +120,10 @@ def _listings(vp_mtime: float, cv_mtime: float, model_name: str | None):
 
 
 def listings(bundle: dict | None):
-    """Listing points with public columns only (+ out-of-fold predictions of the current model type)."""
+    """Listing points with public columns only (+ out-of-fold predictions of the current model type).
+    A retrained version carries its own listings (shipped + uploaded) with its own out-of-fold predictions."""
+    if bundle is not None and bundle.get("listings") is not None:
+        return bundle["listings"]
     return _listings(_mtime(valuer.VALUE_POINTS_CSV), _mtime(valuer.CV_PREDICTIONS_CSV),
                      (bundle or {}).get("model_name"))
 

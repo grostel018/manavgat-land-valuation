@@ -9,7 +9,7 @@
 
 ## Status
 
-Work in progress. See [docs/PLAN.md](docs/PLAN.md) for the decisions and the 4-week plan.
+Data frozen 8 Dec 2026 (300 listings). Final model: LightGBM, spatial-CV R² 0.671, RMSE 6,266 TL/m² ([docs/model_results.md](docs/model_results.md)). Report draft: [docs/REPORT.md](docs/REPORT.md) (PDF: `python scripts/build_report.py`). Decisions and plan: [docs/PLAN.md](docs/PLAN.md); progress: [docs/STATUS.md](docs/STATUS.md).
 
 ## Setup
 
@@ -43,7 +43,17 @@ Listings are saved to `data/listings/listings_<collector>.csv` and shared throug
 .venv\Scripts\python -m streamlit run app/app.py
 ```
 
-Five pages (plan: [docs/PLAN.md](docs/PLAN.md), "Web app"). Ready now: **Scenarios** (change a parcel's emsal, gabari, zoning or title deed, or add parks, stations, schools, hospitals, hotels or a main road on the map: before / after value and a change map of the district), **Price index map** (index = predicted TL/m² ÷ district median × 100, per 250 m cell or per mahalle, any zoning, with legend, ranking and GeoTIFF / CSV downloads), **Find land** (search by budget, area and zoning, best value against the model, filters by zoning and value class, value grid per zoning, CSV download) and **Valuation map**: click any location or a listing point to get the predicted TL/m² (with an 80 % range) and a fair-price check of an asking price. The app loads the current `models/valuation_model.joblib` and `data/processed/`, computes features locally (OSM layers + GeoTIFF windows, no Earth Engine or Google calls) and works without the online basemap.
+Five pages (plan: [docs/PLAN.md](docs/PLAN.md), "Web app"), all working on the final model and the 100 m grid:
+
+| Page | What it does |
+|---|---|
+| Valuation map | Click any location or a listing point: predicted TL/m² with an 80 % range, parcel details you can change, and a fair-price check of an asking price (±15 %, adjustable). |
+| Find land | Search by budget, area and zoning, best value against the model, filters by zoning and value class, value grid per zoning, CSV download. |
+| Scenarios | Change a parcel's emsal, gabari, zoning or title deed, or add parks, stations, schools, hospitals, hotels or a main road on the map: before / after value and a change map of the district. |
+| Price index | Predicted TL/m² ÷ district median × 100, per 100 m cell or per mahalle, any zoning, with legend, ranking and GeoTIFF / CSV downloads. |
+| Data & model | Templates; upload of new listings (CSV / GeoJSON) and features (GeoJSON) with row-level checks; retrain with before / after accuracy, value map, price index and a noise-aware change map, with version and date; Back to version 1; downloads of the valuation results (listings, value grid GeoTIFF / CSV, model card). |
+
+The app loads the current `models/valuation_model.joblib` and `data/processed/`, computes features locally (OSM layers + GeoTIFF windows, no Earth Engine or Google calls) and works without the online basemap. A retrained version lives only in the visitor's own session.
 
 ## Checking and cleaning the listings
 
@@ -157,7 +167,7 @@ The public outputs never contain listing numbers, URLs, notes or collector names
 | `docs/model_results.md` | Comparison tables, best hyper-parameters, SHAP ranking (for the report) |
 | `docs/figures/shap_summary.png`, `shap_importance.png`, `observed_vs_predicted.png` | Report figures |
 | `data/processed/model_comparison.csv`, `quick_comparison.csv`, `cv_predictions.csv`, `shap_importance.csv` | The same results as tables |
-| `data/processed/prediction_grid.tif` / `.gpkg`, `docs/figures/prediction_map.png` | Price for a typical parcel in every 250 m cell of the district |
+| `data/processed/prediction_grid.tif` / `.gpkg`, `docs/figures/prediction_map.png` | Price for a typical parcel in every 100 m cell of the district (`predict_grid.py --cell` sets the size) |
 
 ## Licence
 

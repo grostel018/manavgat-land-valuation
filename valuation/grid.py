@@ -47,7 +47,12 @@ def predict_cells(bundle: dict, cells: pd.DataFrame, zoning: str | None = None, 
     """Predicted TL/m² (+ range, extrapolated flag) of the bundle's reference parcel in every cell.
 
     `parcel` overrides reference-parcel fields (e.g. a scenario's emsal); `zoning` is a shortcut for one field.
+    A retrained bundle's uploaded features (parks, stations, roads ...) shorten the cells' distances first.
     """
+    if bundle.get("added_features"):
+        from valuation.scenario import updated_distances
+
+        cells = updated_distances(cells, bundle["added_features"])
     frame = cells.copy()
     for col, value in {**bundle.get("reference_parcel", {}), **(parcel or {})}.items():
         frame[col] = value
@@ -63,6 +68,20 @@ def to_raster(values, cells: pd.DataFrame, meta: dict) -> np.ndarray:
     out = np.full((meta["rows"], meta["cols"]), np.nan, dtype=np.float32)
     out[cells["row"].to_numpy(), cells["col"].to_numpy()] = np.asarray(values, dtype=np.float32)
     return out
+
+
+def geotiff(bands: dict[str, object], cells: pd.DataFrame, meta: dict) -> bytes:
+    """Cell values as a GeoTIFF in memory (EPSG:32636, float32, NaN outside the district), one band per entry,
+    each band described by its dict key."""
+    import rasterio
+
+    with rasterio.MemoryFile() as mem:
+        with mem.open(driver="GTiff", height=meta["rows"], width=meta["cols"], count=len(bands), dtype="float32",
+                      crs=meta["crs"], transform=raster_transform(meta), nodata=np.nan, compress="deflate") as dst:
+            for i, (name, values) in enumerate(bands.items(), start=1):
+                dst.write(to_raster(values, cells, meta), i)
+                dst.set_band_description(i, name)
+        return bytes(mem.read())
 
 
 def raster_transform(meta: dict):

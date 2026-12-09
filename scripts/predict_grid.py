@@ -1,6 +1,6 @@
 """Predict unit land price over the whole district on a regular grid (run after train_models.py).
 
-    .venv\\Scripts\\python scripts/predict_grid.py [--cell 250]
+    .venv\\Scripts\\python scripts/predict_grid.py [--cell 100]
 
 Every grid cell inside the Manavgat boundary gets the location features of its centre plus the
 "reference parcel" listing details stored with the model (median area / floor area ratio, most common
@@ -62,7 +62,7 @@ def main() -> None:
     from shapely.geometry import box
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--cell", type=float, default=250.0, help="grid cell size in metres (default 250)")
+    ap.add_argument("--cell", type=float, default=100.0, help="grid cell size in metres (default 100, the final map)")
     ap.add_argument("--model-path", type=Path, default=MODEL_PATH)
     ap.add_argument("--rasters", type=Path, default=RASTER_DIR)
     ap.add_argument("--out-dir", type=Path, default=ROOT / "data" / "processed")

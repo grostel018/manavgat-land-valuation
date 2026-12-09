@@ -8,6 +8,7 @@ private/
 __pycache__/
 *.pyc
 .pytest_cache/
+.ruff_cache/
 .ipynb_checkpoints/
 
 # Large local rasters/caches (published via download instructions instead)
@@ -37,3 +38,4 @@ graphify-out/
 *.csv.tmp
 # point_id -> listing number / URL, written by build_dataset.py next to the listings: private, never committed
 data/listings/private_point_index.csv
+data/listings/private_build_report.json

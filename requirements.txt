@@ -6,6 +6,8 @@ streamlit-folium==0.28.1
 folium==1.0.0
 pandas==3.1.1
 numpy==2.5.5
+pyarrow==26.0.1   # the stored prediction grid (grid_features.parquet)
+joblib==1.6.0     # the saved model bundle
 
 # GIS
 geopandas==1.2.0

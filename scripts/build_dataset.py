@@ -233,7 +233,12 @@ def main() -> None:
     period = f"{dates.min():%Y-%m-%d} to {dates.max():%Y-%m-%d}" if len(dates) else "?"
     report.update(collection_period=period, built_on=date.today().isoformat(), features=len(FEATURES))
     (out / "spatial_autocorrelation.json").write_text(json.dumps(moran, indent=2), encoding="utf-8")
-    (out / "build_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    # The corrections part names listings by İlan No: the full report goes next to the private index, the
+    # data/processed/ copy (which may be published) keeps only the counts.
+    (Path(data_dir) / "private_build_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    public_report = {**report, "corrections": {k: (len(v) if isinstance(v, list) else v)
+                                               for k, v in (report.get("corrections") or {}).items()}}
+    (out / "build_report.json").write_text(json.dumps(public_report, indent=2), encoding="utf-8")
     args.docs_dir.mkdir(parents=True, exist_ok=True)
     (args.docs_dir / "data_dictionary.md").write_text(data_dictionary(report, period), encoding="utf-8")
 

@@ -312,3 +312,61 @@ def test_scenario_road_needs_two_clicks_then_finish(sc):
     assert len(sc.session_state["sc_draft"]) == 2 and not sc.session_state["sc_features"]
     next(b for b in sc.button if b.label == "Finish road").click().run()
     assert not sc.exception and sc.session_state["sc_features"][0]["kind"] == "Main road"
+
+
+# ----------------------------------------------------------------------------- Data & model
+UPLOAD_CSV = (b"latitude,longitude,price_tl,area_m2,zoning,listing_date\n"
+              b"36.79,31.44,3000000,1000,Tarla,2026-12-01\n"
+              b"36.80,31.46,9000000,600,Konut,02.12.2026\n"
+              b"3.67,31.4,1,1,Tarla,2026-12-01\n")
+
+
+@pytest.fixture
+def dm():
+    at = AppTest.from_file(APP, default_timeout=240).run()
+    return at.switch_page("app_pages/data_model.py").run()
+
+
+@needs_model
+def test_data_model_upload_shows_row_errors(dm):
+    assert not dm.exception
+    assert not _button(dm, "Back to version 1").value and _button(dm, "Back to version 1").disabled
+    dm.session_state["dm_upload_listings"] = ("new.csv", UPLOAD_CSV)
+    dm.run()
+    assert not dm.exception
+    metrics = {m.label: m.value for m in dm.metric}
+    assert metrics["Rows read"] == "3" and metrics["Accepted"] == "2" and metrics["Left out (errors)"] == "1"
+
+
+@needs_model
+@pytest.mark.skipif(not grid.GRID_FEATURES.exists(), reason="no stored grid yet (run predict_grid.py)")
+def test_data_model_retrain_compares_and_goes_back_to_v1(dm):
+    from valuation import upload
+
+    dm.session_state["dm_upload_listings"] = ("new.csv", UPLOAD_CSV)
+    dm.session_state["dm_upload_features"] = ("f.geojson", upload.features_template_geojson())
+    dm.run()
+    dm.segmented_control(key="dm_section").set_value("Retrain and compare").run()
+    dm.button(key="dm_retrain").click().run()
+    assert not dm.exception
+    metrics = {m.label: m.value for m in dm.metric}
+    assert metrics["Active version"] == "v2" and metrics["Training listings"] == "294"
+    assert "Cells that changed" in metrics
+    for view in ["Price index", "Change"]:
+        dm.segmented_control(key="dm_view").set_value(view).run()
+        assert not dm.exception
+    dm.switch_page("app_pages/valuation_map.py").run()  # every page now uses version 2
+    assert not dm.exception
+    dm.switch_page("app_pages/data_model.py").run()
+    dm.button(key="dm_back").click().run()
+    assert {m.label: m.value for m in dm.metric}["Active version"] == "v1"
+
+
+@needs_model
+def test_data_model_downloads_are_public_columns_only(dm):
+    dm.segmented_control(key="dm_section").set_value("Download").run()
+    assert not dm.exception
+    labels = [b.label for b in dm.get("download_button")]
+    assert "Value grid (GeoTIFF, 5 bands)" in labels and "Model card (JSON)" in labels
+    text = _text(dm)
+    assert "Public columns only" in text

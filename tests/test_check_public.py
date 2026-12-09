@@ -44,3 +44,9 @@ def test_the_current_code_and_docs_are_clean():
         if path.exists():
             problems += check_public.scan_text(doc, path.read_text(encoding="utf-8"), numbers)
     assert problems == []
+
+
+def test_phone_pattern_ignores_long_decimals_but_finds_phones():
+    assert check_public.PHONE.findall("r2,0.05377625255,x,36.0501428214") == []
+    spaced, packed = "0" + "511 999 88 77", "0" + "5119998877"  # made up, assembled so this file stays clean
+    assert check_public.PHONE.findall(f"ara {spaced} veya {packed}") == [spaced, packed]

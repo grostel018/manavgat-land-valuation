@@ -108,7 +108,9 @@ def figures(fig_dir: Path, values, shown, feats, imp, observed, predicted, best_
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--regression", type=Path, default=ROOT / "data" / "processed" / "regression_dataset.csv")
+    ap.add_argument("--regression", type=Path,
+                    help="regression dataset (default: the private regression_dataset.csv, else the public copy "
+                         "regression_dataset_public.csv, which has the same rows without İlan No)")
     ap.add_argument("--out-dir", type=Path, default=ROOT / "data" / "processed")
     ap.add_argument("--docs-dir", type=Path, default=ROOT / "docs")
     ap.add_argument("--model-path", type=Path, default=MODEL_PATH)
@@ -125,6 +127,10 @@ def main() -> None:
 
     import joblib
 
+    if args.regression is None:
+        processed = ROOT / "data" / "processed"
+        private, public = processed / "regression_dataset.csv", processed / "regression_dataset_public.csv"
+        args.regression = private if private.exists() else public
     if not args.regression.exists():
         sys.exit(f"{args.regression} not found. Run scripts/build_dataset.py first.")
     df, info = training_frame(pd.read_csv(args.regression), drop_shared_title=args.drop_shared_title,

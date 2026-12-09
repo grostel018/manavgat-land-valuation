@@ -25,11 +25,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-PRIVATE_PATHS = ["data/listings/", "data/cleaning/", "private/", "settings.toml", "private_point_index.csv",
+PRIVATE_PATHS = ["data/listings/", "data/cleaning/", "private/", "settings.toml", "private_point_index.csv", "private_build_report.json",
                  "regression_dataset.csv", "CLAUDE.md", "AGENTS.md", "GEMINI.md", "docs/agents/", ".scratch/",
                  ".claude/", ".cursor/", "graphify-out/", ".aider"]  # assistant / tool files: not part of the project
 PRIVATE_COLUMNS = {"ilan_no", "url", "block_no", "parcel_no", "notes", "collector"}
-PHONE = re.compile(r"0\s?\(?5\d{2}\)?\s?\d{3}\s?\d{2}\s?\d{2}")
+# Not inside a longer number: "0.05377625255" (a model score) or a coordinate is not a phone number
+PHONE = re.compile(r"(?<![\d.,])0\s?\(?5\d{2}\)?\s?\d{3}\s?\d{2}\s?\d{2}(?!\d)")
 FAKE_PHONES = {"0 (511) 010 20 30", "0 (511) 040 50 60"}  # made-up numbers in the quick-fill tests
 LISTING_URL = re.compile(r"sahibinden\.com/ilan/[^\s\"')]*?(\d{9,10})")
 TEXT_SUFFIXES = {".py", ".md", ".csv", ".json", ".toml", ".txt", ".geojson", ".cfg", ".ini", ".yml", ".yaml",

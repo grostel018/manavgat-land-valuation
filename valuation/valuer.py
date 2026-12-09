@@ -127,6 +127,10 @@ def value_locations(lon, lat, parcel: dict, bundle: dict, distances: DistanceLay
                     raster_dir: Path = RASTER_DIR) -> pd.DataFrame:
     """One row per location: location features, parcel details and pred / low / high TL/m², extrapolated."""
     lon, lat = np.atleast_1d(np.asarray(lon, float)), np.atleast_1d(np.asarray(lat, float))
+    if bundle.get("added_features"):  # a retrained version's uploaded parks, stations, roads ...
+        from valuation.scenario import with_features
+
+        distances = with_features(distances, bundle["added_features"])
     x, y = to_projected(lon, lat)
     rasters = RasterLayers.around(x, y, raster_dir)  # only the pixels near these points
     loc = location_features(lon, lat, distances, rasters)
