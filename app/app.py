@@ -7,9 +7,14 @@ before the page runs. All processing is local: the trained model, the listings, 
 remote-sensing GeoTIFFs are files in this repository; the online basemap is optional.
 """
 
+import os
+
 import streamlit as st
 
 import shared
+
+# The Testing page is for the team: hidden on the public app (Hugging Face sets SPACE_ID; CME434_PUBLIC=1 hides it too)
+TEAM_COPY = not (os.environ.get("SPACE_ID") or os.environ.get("CME434_PUBLIC"))
 
 st.set_page_config(page_title="Manavgat land valuation", page_icon=":material/landscape:", layout="wide")
 
@@ -32,6 +37,9 @@ page = st.navigation(
         st.Page("app_pages/help.py", title="Help", icon=":material/help:",
                 help="Tutorial for every page, and the ideas behind the values: GIS, the features, the models, how "
                      "they are tested, what drives the price, limits and a glossary."),
+        *([st.Page("app_pages/testing.py", title="Testing", icon=":material/checklist:",
+                   help="For the team: check the setup, go through the test checklist and save the results into "
+                        "docs/test_notes_benicha.md.")] if TEAM_COPY else []),
     ],
     position="top",
 )

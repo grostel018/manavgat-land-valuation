@@ -62,6 +62,8 @@ def set_parcel(parcel: dict) -> None:
 def select(sel: dict) -> None:
     """Apply a selection: a listing fills the parcel details and asking price; a location keeps them."""
     ss.vm_sel = sel
+    if not sel.get("typed"):  # a click or a listing: the coordinate box no longer describes the selection
+        ss.vm_coords = ""
     if sel["kind"] == "listing":
         row = by_id.loc[sel["id"]]
         set_parcel(parcel_of_listing(row))
@@ -91,7 +93,23 @@ def on_pick() -> None:
 
 
 def on_clear() -> None:
-    ss.vm_sel, ss.vm_pick = None, None
+    ss.vm_sel, ss.vm_pick, ss.vm_coords = None, None, ""
+
+
+def on_coords() -> None:
+    """Value the place typed or pasted as "latitude, longitude" (WGS 84 decimal degrees) or a Google Maps link."""
+    text = (ss.get("vm_coords") or "").strip()
+    if not text:
+        return
+    try:
+        lat, lon, swapped = valuer.parse_location(text)
+    except ValueError as exc:
+        st.toast(str(exc), icon=":material/error:")
+        return
+    if swapped:
+        st.toast(f"Read as latitude {lat}, longitude {lon} (the two numbers were the other way round).",
+                 icon=":material/swap_horiz:")
+    select({"kind": "location", "id": None, "lat": round(lat, 6), "lon": round(lon, 6), "typed": True})
 
 
 def on_revert() -> None:
@@ -164,11 +182,18 @@ with map_col:
     with st.container(horizontal=True, vertical_alignment="bottom", gap="small"):
         st.selectbox(
             "Find a listing", listings["point_id"].tolist(), key="vm_pick", on_change=on_pick,
-            placeholder="Find a listing (type its number, mahalle or zoning), or click the map",
+            placeholder="Find a listing (number, mahalle, zoning)",
             label_visibility="collapsed",
             format_func=lambda pid: f"{pid} · {by_id.at[pid, 'neighbourhood']} · {by_id.at[pid, 'zoning']} · "
                                     f"{shared.tl(by_id.at[pid, 'price_tl'])}",
         )
+        st.text_input("Go to a position", key="vm_coords", on_change=on_coords, width=300,
+                      placeholder="or paste: latitude, longitude or a Google Maps link", label_visibility="collapsed",
+                      help="Paste or type a position and press Enter; the estimate appears on the right. Either "
+                           "latitude, longitude in decimal degrees (WGS 84), for example 36.92794, 31.37642, or a "
+                           "Google Maps link (long, or short maps.app.goo.gl: those are opened once to read the "
+                           "position). In Google Maps, right-click a place and click the numbers to copy them, or "
+                           "Share a dropped pin.")
         st.button("Clear", icon=":material/close:", on_click=on_clear, disabled=ss.vm_sel is None,
                   help="Clear the selection")
 
@@ -233,7 +258,8 @@ with props_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
     shared.panel_title("Selected place")
     sel = ss.vm_sel
     if sel is None:
-        st.markdown("Click any place on the map, or find a listing above the map, to see its estimated price.")
+        st.markdown("Click any place on the map, find a listing, or paste a position (latitude, longitude or a "
+                    "Google Maps link) above the map to see its estimated price.")
         st.caption("The estimate uses 40 measured facts: the parcel details, straight-line distances to roads, the "
                    "coast, the town centre and services (OpenStreetMap), and satellite measures within 250 m.")
         st.page_link("app_pages/help.py", label="New here? Open the tutorial", icon=":material/school:")

@@ -13,7 +13,8 @@ from valuation import grid, storage, valuer
 
 APP = str(Path(__file__).resolve().parent.parent / "app" / "app.py")
 PAGES = ["app_pages/valuation_map.py", "app_pages/find_land.py", "app_pages/scenarios.py",
-         "app_pages/price_index.py", "app_pages/compare_models.py", "app_pages/data_model.py", "app_pages/help.py"]
+         "app_pages/price_index.py", "app_pages/compare_models.py", "app_pages/data_model.py", "app_pages/help.py",
+         "app_pages/testing.py"]
 needs_model = pytest.mark.skipif(not (valuer.MODEL_PATH.exists() and valuer.VALUE_POINTS_CSV.exists()),
                                  reason="no trained model / dataset (run build_dataset.py + train_models.py)")
 
@@ -85,6 +86,19 @@ def test_clicking_a_location_values_it_and_fair_price_follows_the_asking_price(a
     assert any(e.title == "Overpriced" for e in at.error)
     at.number_input(key="vm_asking").set_value(round(pred * area * 0.5)).run()
     assert any(e.title == "Underpriced" for e in at.success)
+
+
+@needs_model
+def test_typed_coordinates_are_valued_and_a_listing_choice_clears_them(at):
+    at.text_input(key="vm_coords").input("Latitude, longitude\t36.92794, 31.37642").run()
+    assert not at.exception
+    assert at.session_state["vm_sel"]["lat"] == 36.92794 and at.session_state["vm_sel"]["lon"] == 31.37642
+    assert at.metric[0].label == "Estimated TL/m²" and float(at.metric[0].value.replace(",", "")) > 0
+    at.text_input(key="vm_coords").input("not a place").run()
+    assert not at.exception and at.session_state["vm_sel"]["lat"] == 36.92794  # the selection stays
+    pid = at.selectbox(key="vm_pick").options[0]
+    at.selectbox(key="vm_pick").set_value(pid).run()
+    assert at.session_state["vm_coords"] == "" and at.session_state["vm_sel"]["kind"] == "listing"
 
 
 @needs_model
@@ -424,3 +438,48 @@ def test_help_page_sections_run(at):
                     "Glossary"]:
         at.segmented_control(key="help_section").set_value(section).run()
         assert not at.exception, section
+
+
+# ----------------------------------------------------------------------------- testing page
+def test_test_sheet_round_trips_results_and_keeps_its_rows():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("testing_page", Path(APP).parent / "app_pages" / "testing.py")
+    text = (Path(APP).parent.parent / "docs" / "test_notes_benicha.md").read_text(encoding="utf-8")
+    src = spec.loader.get_source("testing_page")
+    ns = {}
+    exec(compile(src.split("# ----------------------------------------------------------------------------- state")[0],
+                 "testing.py", "exec"), ns)  # the pure helpers only, not the page
+    header, rows, other = ns["parse_sheet"](text)
+    assert len(rows) >= 20 and all(r["test"] for r in rows)
+    results = {r["id"]: ("Not tested", "") for r in rows}
+    results[rows[0]["id"]] = ("OK", "")
+    results[rows[1]["id"]] = ("Problem", "map | froze")
+    out = ns["render_sheet"](header, rows, results, "line one", "Last saved: now")
+    header2, rows2, other2 = ns["parse_sheet"](out)
+    assert [r["test"] for r in rows2] == [r["test"] for r in rows] and other2 == "line one"
+    assert ns["state_of"](rows2[0]["result"]) == ("OK", "")
+    assert ns["state_of"](rows2[1]["result"]) == ("Problem", "map / froze")
+    assert ns["render_sheet"](header2, rows2, results, "line one", "Last saved: now").count("Last saved") == 1
+    assert ns["private_bits"]("listing 1234567890") and ns["private_bits"]("see https://x.y")
+    assert not ns["private_bits"]("a field in Sorgun, 957 m2, P0001")
+
+
+@needs_model
+def test_testing_page_saves_results_but_not_private_notes(tmp_path, monkeypatch):
+    sheet = tmp_path / "notes.md"
+    sheet.write_text((Path(APP).parent.parent / "docs" / "test_notes_benicha.md").read_text(encoding="utf-8"),
+                     encoding="utf-8")
+    monkeypatch.setenv("CME434_TEST_SHEET", str(sheet))  # never the real sheet
+    at = AppTest.from_file(APP, default_timeout=60).run()
+    at.switch_page("app_pages/testing.py").run()
+    assert not at.exception
+    rid = next(iter(at.session_state["tst_results"]))
+    at.segmented_control(key=f"tst_state_{rid}").set_value("OK").run()
+    assert not at.exception and "Last saved:" in sheet.read_text(encoding="utf-8")
+    assert "| OK |" in sheet.read_text(encoding="utf-8")
+    at.text_input(key=f"tst_note_{rid}").input("ad 1234567890 froze").run()
+    assert any("Not saved" in e.value for e in at.error)
+    assert "1234567890" not in sheet.read_text(encoding="utf-8")
+    at.segmented_control(key="tst_section").set_value("Setup check").run()
+    assert not at.exception and any(m.label == "Tested" for m in at.metric)

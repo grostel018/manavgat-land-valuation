@@ -55,6 +55,7 @@ eight others saved by `scripts/train_alternatives.py`:
 | Price index | Estimated TL/m² ÷ district median × 100, per 100 m cell or per mahalle, any zoning, with legend, ranking and GeoTIFF / CSV downloads. |
 | Compare models | All nine models side by side: spatial-CV scores per test area and why LightGBM is the default (with the block bootstrap), every model's estimate for one place, how each reacts when one feature changes, out-of-fold errors by price level, and a live cross-validation with your own settings (spatial blocks or random split). |
 | Data & model | Templates; upload of new listings (CSV / GeoJSON) and features (GeoJSON) with row-level checks; retrain with before / after accuracy, value map, price index and a noise-aware change map, with version and date; Back to version 1; downloads of the valuation results (listings, value grid GeoTIFF / CSV, model card). |
+| Testing | Team copy only (hidden when `SPACE_ID` or `CME434_PUBLIC` is set): setup check of every data file, and the manual test checklist saved into `docs/test_notes_benicha.md`. |
 | Help | A tutorial for every page, and the main ideas of [docs/GUIDE.pdf](docs/GUIDE.pdf) for readers new to GIS and machine learning: how a value is made, the models and the honest test, what drives the price, limits, glossary. |
 
 The alternative models live in `models/alternatives/` (made once with `.venv\Scripts\python scripts/train_alternatives.py`,

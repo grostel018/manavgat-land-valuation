@@ -136,3 +136,39 @@ def test_search_marks_gaps_beyond_the_models_usual_error():
     out = valuer.search_listings(_search_frame(), log_residual_range=(np.log(0.9), np.log(1.2)))
     flags = dict(zip(out.point_id, out.outside_range))
     assert flags == {"A": True, "B": False, "C": True, "D": False}  # 0.80 < 0.9; 1.25 > 1.2; no prediction: no flag
+
+
+@pytest.mark.parametrize("text", ["36.92794, 31.37642", "36.92794 31.37642", "36.92794,31.37642",
+                                  "Latitude, longitude\t36.92794, 31.37642", "36,92794; 31,37642",
+                                  " 36.92794 ,  31.37642 "])
+def test_parse_lat_lon_reads_typed_and_pasted_positions(text):
+    assert valuer.parse_lat_lon(text) == (36.92794, 31.37642, False)
+
+
+def test_parse_lat_lon_swaps_a_longitude_first_pair_and_rejects_nonsense():
+    assert valuer.parse_lat_lon("31.37642, 36.92794") == (36.92794, 31.37642, True)
+    assert valuer.parse_lat_lon("39.9, 32.85") == (39.9, 32.85, False)  # Ankara: valid, outside, not swapped
+    for bad in ["", "36.9", "1, 2, 3", "abc", "95, 31"]:
+        with pytest.raises(ValueError):
+            valuer.parse_lat_lon(bad)
+
+
+@pytest.mark.parametrize("link", [
+    "https://www.google.com/maps/place/Manavgat/@36.9,31.3,15z/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d36.92794!4d31.37642",
+    "https://www.google.com/maps?q=36.92794,31.37642",
+    "https://maps.google.com/?ll=36.92794,31.37642&z=16",
+    "https://www.google.com/maps/search/36.92794,+31.37642?entry=tts",
+    "https://www.google.com/maps/place/36%C2%B055'40.6%22N/@36.92794,31.37642,17z",
+    "https://consent.google.com/m?continue=https://www.google.com/maps/search/36.92794,%2B31.37642%3Fentry%3Dtts",
+    "www.google.com/maps/@36.92794,31.37642,17z",
+])
+def test_parse_location_reads_google_maps_links(link):
+    assert valuer.parse_location(link, resolve=lambda u: u) == (36.92794, 31.37642, False)
+
+
+def test_parse_location_follows_short_links_and_explains_failures():
+    long = "https://www.google.com/maps/place/x/@36.92794,31.37642,17z"
+    assert valuer.parse_location("https://maps.app.goo.gl/abc", resolve=lambda u: long)[:2] == (36.92794, 31.37642)
+    assert valuer.parse_location("36.92794, 31.37642", resolve=None)[:2] == (36.92794, 31.37642)  # no link, no web
+    with pytest.raises(ValueError, match="no coordinates"):
+        valuer.parse_location("https://www.google.com/maps/place/Manavgat", resolve=lambda u: u)

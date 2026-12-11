@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -170,6 +172,83 @@ def load_boundary(path: Path = BOUNDARY_GEOJSON):
     import geopandas as gpd
 
     return gpd.read_file(path).to_crs("EPSG:4326").geometry.union_all()
+
+
+COORD_NUMBER = re.compile(r"-?\d+(?:[.,]\d+)?")
+MANAVGAT_LAT, MANAVGAT_LON = (36.4, 37.4), (30.9, 32.1)  # a loose box around the district, to spot swapped pairs
+
+
+def parse_lat_lon(text: str) -> tuple[float, float, bool]:
+    """(lat, lon, swapped) from typed or pasted coordinates: "36.92794, 31.37642", "36.92794 31.37642",
+    "Latitude, longitude<tab>36.92794, 31.37642" (a row copied from the app) or with decimal commas
+    ("36,92794; 31,37642"). A pair given as longitude first that only fits Manavgat the other way round is swapped.
+    Raises ValueError with a message for the user."""
+    numbers = [float(n.replace(",", ".")) for n in COORD_NUMBER.findall(text or "")]
+    if len(numbers) != 2:
+        raise ValueError("Type two numbers, latitude then longitude, for example 36.92794, 31.37642.")
+    lat, lon = numbers
+    swapped = False
+    in_box = lambda la, lo: MANAVGAT_LAT[0] <= la <= MANAVGAT_LAT[1] and MANAVGAT_LON[0] <= lo <= MANAVGAT_LON[1]
+    if not in_box(lat, lon) and in_box(lon, lat):
+        lat, lon, swapped = lon, lat, True
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise ValueError(f"{lat}, {lon} is not a position on Earth: latitude goes from -90 to 90, "
+                         "longitude from -180 to 180.")
+    return lat, lon, swapped
+
+
+# Google Maps links: the pin (!3d..!4d..), a query (q=, ll=, query=, destination=, /search/, /dir/), or the map
+# centre (@lat,lon), most precise first
+_PAIR = r"(-?\d{1,3}\.\d+)\s*,\s*\+?(-?\d{1,3}\.\d+)"
+GOOGLE_PATTERNS = [re.compile(r"!3d(-?\d{1,3}\.\d+)!4d(-?\d{1,3}\.\d+)"),
+                   re.compile(r"[?&](?:q|ll|query|destination|daddr|center)=(?:loc:)?" + _PAIR),
+                   re.compile(r"/(?:search|place|dir)/(?:[^/@]*/)?" + _PAIR),
+                   re.compile(r"@" + _PAIR)]
+SHORT_LINK_HOSTS = ("maps.app.goo.gl", "goo.gl", "g.co")
+
+
+def is_link(text: str) -> bool:
+    t = (text or "").strip().lower()
+    return t.startswith(("http://", "https://", "www.", "maps.", "goo.gl", "g.co")) or "google." in t
+
+
+def expand_short_link(url: str, timeout: float = 6.0) -> str:
+    """The long address a short Google Maps link (maps.app.goo.gl/...) redirects to. Sends only the link itself."""
+    import urllib.request
+    from urllib.parse import urlparse
+
+    if not url.startswith("http"):
+        url = "https://" + url
+    if urlparse(url).hostname not in SHORT_LINK_HOSTS:
+        return url
+    req = urllib.request.Request(url, method="GET", headers={"User-Agent": "Mozilla/5.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (a fixed list of Google hosts)
+            return resp.geturl()
+    except OSError as exc:
+        raise ValueError("Could not open the short link (no internet?). Open it in a browser and paste the long "
+                         "address from the address bar, or the coordinates.") from exc
+
+
+def coords_from_link(url: str) -> tuple[float, float]:
+    """(lat, lon) in a Google Maps address; ValueError if it holds none."""
+    from urllib.parse import unquote
+
+    text = unquote(unquote(url))  # a consent page wraps the real address, encoded
+    for pattern in GOOGLE_PATTERNS:
+        if m := pattern.search(text):
+            return float(m.group(1)), float(m.group(2))
+    raise ValueError("This link has no coordinates in it. In Google Maps, right-click the place, click the "
+                     "numbers to copy them, and paste those instead (or share a dropped pin).")
+
+
+def parse_location(text: str, resolve=expand_short_link) -> tuple[float, float, bool]:
+    """(lat, lon, swapped) from "latitude, longitude" (see parse_lat_lon) or a Google Maps link, long or short."""
+    text = (text or "").strip()
+    if not is_link(text):
+        return parse_lat_lon(text)
+    lat, lon = coords_from_link(resolve(text))
+    return parse_lat_lon(f"{lat}, {lon}")
 
 
 def inside(boundary, lon: float, lat: float) -> bool:
