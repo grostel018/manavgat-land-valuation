@@ -13,7 +13,7 @@ from valuation import grid, storage, valuer
 
 APP = str(Path(__file__).resolve().parent.parent / "app" / "app.py")
 PAGES = ["app_pages/valuation_map.py", "app_pages/find_land.py", "app_pages/scenarios.py",
-         "app_pages/price_index.py", "app_pages/data_model.py"]
+         "app_pages/price_index.py", "app_pages/compare_models.py", "app_pages/data_model.py", "app_pages/help.py"]
 needs_model = pytest.mark.skipif(not (valuer.MODEL_PATH.exists() and valuer.VALUE_POINTS_CSV.exists()),
                                  reason="no trained model / dataset (run build_dataset.py + train_models.py)")
 
@@ -50,7 +50,7 @@ def test_every_page_shows_title_members_supervisor_and_disclaimer(at, page):
 def test_map_page_starts_with_a_prompt_and_model_info(at):
     assert not at.exception
     text = _text(at)
-    assert "Click any location" in text and "spatial-CV R²" in text
+    assert "Click any place" in text and "areas it had not seen" in text
     assert not at.metric
 
 
@@ -60,7 +60,7 @@ def test_choosing_a_listing_shows_value_details_and_fair_price(at):
     pid = listings.point_id.iloc[0]
     at.selectbox(key="vm_pick").set_value(pid).run()
     assert not at.exception
-    assert at.metric[0].label == "Predicted TL/m²" and float(at.metric[0].value.replace(",", "")) > 0
+    assert at.metric[0].label == "Estimated TL/m²" and float(at.metric[0].value.replace(",", "")) > 0
     assert at.number_input(key="vm_area").value == pytest.approx(listings.area_m2.iloc[0])
     assert at.number_input(key="vm_asking").value == pytest.approx(listings.price_tl.iloc[0])
     labels = {a.title if hasattr(a, "title") else None for a in [*at.success, *at.info, *at.error]}
@@ -78,7 +78,7 @@ def test_clicking_a_location_values_it_and_fair_price_follows_the_asking_price(a
     at.session_state["vm_pending"] = {"kind": "location", "id": None, "lat": 36.78, "lon": 31.45}  # near Manavgat
     at.run()
     assert not at.exception
-    assert at.metric[0].label == "Predicted TL/m²"
+    assert at.metric[0].label == "Estimated TL/m²"
     pred = float(at.metric[0].value.replace(",", ""))
     area = at.number_input(key="vm_area").value
     at.number_input(key="vm_asking").set_value(round(pred * area * 2)).run()  # twice the predicted value
@@ -95,9 +95,9 @@ def test_changing_parcel_details_changes_the_value(at):
     zonings = at.selectbox(key="vm_zoning").options
     other = next(z for z in zonings if z != at.selectbox(key="vm_zoning").value)
     at.selectbox(key="vm_zoning").set_value(other)
-    _button(at, "Apply").click().run()  # parcel details apply on submit, like a properties panel
+    _button(at, "Update estimate").click().run()  # parcel details apply on submit, like a properties panel
     assert not at.exception and at.metric[0].value != before
-    _button(at, "Revert").click().run()  # back to the default parcel
+    _button(at, "Reset").click().run()  # back to the default parcel
     assert at.selectbox(key="vm_zoning").value != other and at.metric[0].value == before
 
 
@@ -218,7 +218,7 @@ def test_find_land_opens_a_listing_in_the_valuation_map(fl):
     fl.run()
     next(b for b in fl.button if b.label == "Open in valuation map").click().run()
     assert not fl.exception
-    assert fl.session_state["vm_sel"]["id"] == pid and fl.metric[0].label == "Predicted TL/m²"
+    assert fl.session_state["vm_sel"]["id"] == pid and fl.metric[0].label == "Estimated TL/m²"
 
 
 # ----------------------------------------------------------------------------- Price index map
@@ -250,7 +250,7 @@ def test_price_index_click_mahalle_level_and_zoning(pi):
     pi.session_state["pi_click"] = (36.79, 31.44)  # Manavgat town
     pi.run()
     rows = pi.table[0].value["Value"].to_dict()
-    assert not pi.exception and "Cell index" in rows and "Mahalle" in rows
+    assert not pi.exception and "Index of this square" in rows and "Mahalle" in rows
     before = pi.metric[0].value
     pi.segmented_control(key="pi_level").set_value("Mahalle")
     pi.selectbox(key="pi_zoning").set_value("Residential").run()
@@ -298,7 +298,7 @@ def test_scenario_new_park_changes_the_distance_and_the_change_map(sc):
     assert not sc.exception and len(sc.session_state["sc_features"]) == 1
     changed = sc.table[0].value
     assert "Distance: park" in changed.index and changed.loc["Distance: park", "After"] == "0.01 km"
-    assert int(_metric(sc, "Cells changed").value.replace(",", "")) >= 0
+    assert int(_metric(sc, "Squares changed").value.replace(",", "")) >= 0
     assert any(b.label == "Download scenario (CSV)" for b in sc.get("download_button"))
 
 
@@ -370,3 +370,57 @@ def test_data_model_downloads_are_public_columns_only(dm):
     assert "Value grid (GeoTIFF, 5 bands)" in labels and "Model card (JSON)" in labels
     text = _text(dm)
     assert "Public columns only" in text
+
+
+# ----------------------------------------------------------------------------- compare models, help, model menu
+needs_alternatives = pytest.mark.skipif(
+    not (valuer.MODEL_PATH.parent / "alternatives" / "index.json").exists(),
+    reason="no saved alternative models (run scripts/train_alternatives.py)")
+
+
+@pytest.fixture
+def cm():
+    at = AppTest.from_file(APP, default_timeout=180).run()
+    return at.switch_page("app_pages/compare_models.py").run()
+
+
+@needs_model
+@needs_alternatives
+def test_compare_models_every_section_runs(cm):
+    for section in ["Scoreboard", "One place, every model", "One feature at a time", "On the listings"]:
+        cm.segmented_control(key="cm_section").set_value(section).run()
+        assert not cm.exception, section
+    cm.segmented_control(key="cm_section").set_value("One place, every model").run()
+    cm.segmented_control(key="cm_place_kind").set_value("A village or mahalle").run()
+    assert not cm.exception
+
+
+@needs_model
+@needs_alternatives
+def test_compare_models_live_test_logs_a_run(cm):
+    cm.segmented_control(key="cm_section").set_value("Test it yourself").run()
+    cm.selectbox(key="cm_test_model").set_value("Decision tree").run()
+    next(b for b in cm.get("form_submit_button") if b.label == "Run the test").click().run()
+    assert not cm.exception
+    runs = cm.session_state["cm_runs"]
+    assert len(runs) == 1 and runs[0]["Model"] == "Decision tree" and -1 < runs[0]["R²"] < 1
+
+
+@needs_model
+@needs_alternatives
+def test_model_menu_switches_the_whole_app(at):
+    at.selectbox(key="model_choice").set_value("Random Forest").run()
+    at.session_state["vm_pending"] = {"kind": "location", "id": None, "lat": 36.78, "lon": 31.45}
+    at.run()
+    assert not at.exception and "Model: Random Forest" in _text(at)
+    at.switch_page("app_pages/find_land.py").run()
+    assert not at.exception and "Model: Random Forest" in _text(at)
+
+
+@needs_model
+def test_help_page_sections_run(at):
+    at.switch_page("app_pages/help.py").run()
+    for section in ["Tutorial", "How a value is made", "The models and the test", "What drives the price", "Limits",
+                    "Glossary"]:
+        at.segmented_control(key="help_section").set_value(section).run()
+        assert not at.exception, section

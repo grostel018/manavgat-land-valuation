@@ -16,15 +16,22 @@ st.set_page_config(page_title="Manavgat land valuation", page_icon=":material/la
 page = st.navigation(
     [
         st.Page("app_pages/valuation_map.py", title="Valuation map", icon=":material/map:", default=True,
-                help="Click any location or a listing point to see the predicted TL/m² and check an asking price."),
+                help="Click any place or listing to see its estimated price per m² and check whether an asking price "
+                     "is fair."),
         st.Page("app_pages/find_land.py", title="Find land", icon=":material/search:",
                 help="Search listings by budget, area and zoning, and see the best-value options on the map."),
         st.Page("app_pages/scenarios.py", title="Scenarios", icon=":material/science:",
                 help="Change emsal or zoning, or add a park or station, and see how the predicted value changes."),
         st.Page("app_pages/price_index.py", title="Price index map", icon=":material/grid_on:",
-                help="Predicted TL/m² as an index (study-area median = 100) per grid cell and mahalle."),
+                help="Estimated prices as an index (district median = 100), per 100 m square and per mahalle."),
+        st.Page("app_pages/compare_models.py", title="Compare models", icon=":material/compare:",
+                help="All nine models side by side: accuracy on unseen areas, estimates for the same place, reaction "
+                     "to one feature, and a live test with your own settings."),
         st.Page("app_pages/data_model.py", title="Data & model", icon=":material/database:",
                 help="Upload new listings or feature data, retrain the model, compare accuracy and download results."),
+        st.Page("app_pages/help.py", title="Help", icon=":material/help:",
+                help="Tutorial for every page, and the ideas behind the values: GIS, the features, the models, how "
+                     "they are tested, what drives the price, limits and a glossary."),
     ],
     position="top",
 )

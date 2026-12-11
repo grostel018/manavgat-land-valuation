@@ -132,23 +132,30 @@ layers_col, map_col, props_col = st.columns([1.2, 3.2, 1.7], gap="small")
 
 # ---------------------------------------------------------------- LAYERS
 with layers_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
-    shared.panel_title("Layers")
-    st.selectbox("Basemap", ["Satellite", "Streets", "None"], key="vm_basemap",
-                 help="Online tiles, optional. With None the map uses only the app's own local layers.")
+    shared.panel_title("Map layers")
+    st.selectbox("Background map", ["Satellite", "Streets", "None"], key="vm_basemap",
+                 help="Satellite photo or street map from the internet, optional. With None the map uses only the "
+                      "app's own local layers.")
     st.divider()
-    shared.section("Valuation")
-    show_listings = st.checkbox(f"Listings ({len(priced)})", value=True, key="vm_show_listings")
-    symbol = st.selectbox("Symbolise listings by", ["Asking TL/m²", "Zoning", "Fair-price class"],
+    shared.section("Our data")
+    show_listings = st.checkbox(f"Land for sale ({len(priced)} listings)", value=True, key="vm_show_listings")
+    symbol = st.selectbox("Colour the listings by", ["Asking TL/m²", "Zoning", "Fair-price class"],
                           key="vm_symbol", disabled=not show_listings,
-                          help="Fair-price class compares each asking price with the listing's out-of-fold "
-                               "prediction and the fair band set in Properties.")
+                          format_func=lambda v: {"Asking TL/m²": "Asking price per m²",
+                                                 "Fair-price class": "Cheap or expensive"}.get(v, v),
+                          help="Cheap or expensive compares each asking price with the model's estimate for that "
+                               "listing, made while its area was hidden from the model (an honest test), using the "
+                               "tolerance set on the right.")
     grid_ok = shared.grid_cells() is not None
-    show_grid = st.checkbox(f"Value grid, {shared.grid_cell_label()}", value=grid_ok, key="vm_show_grid", disabled=not grid_ok,
-                            help=f"Predicted TL/m² for a typical parcel in every {shared.grid_cell_label()} cell. Grey cells lie outside "
-                                 "the range of the training data.")
+    show_grid = st.checkbox(f"Estimated value map ({shared.grid_cell_label()} squares)", value=grid_ok,
+                            key="vm_show_grid", disabled=not grid_ok,
+                            help=f"The estimated price per m² of the same typical parcel in every "
+                                 f"{shared.grid_cell_label()} square, so colours differ by location only. Grey squares "
+                                 "are farther from the sea, town or roads than any listing the model learned from: no "
+                                 "reliable value there.")
     show_boundary = st.checkbox("District boundary", value=True, key="vm_show_boundary")
     st.divider()
-    shared.section("Reference, OSM")
+    shared.section("Roads, coast and services (OpenStreetMap)")
     osm_on = [layer for layer, (label, _, _) in maplayers.OSM_STYLE.items()
               if st.checkbox(label, value=layer in ("main_roads", "coast"), key=f"vm_osm_{layer}")]
 
@@ -157,7 +164,8 @@ with map_col:
     with st.container(horizontal=True, vertical_alignment="bottom", gap="small"):
         st.selectbox(
             "Find a listing", listings["point_id"].tolist(), key="vm_pick", on_change=on_pick,
-            placeholder="Find a listing", label_visibility="collapsed",
+            placeholder="Find a listing (type its number, mahalle or zoning), or click the map",
+            label_visibility="collapsed",
             format_func=lambda pid: f"{pid} · {by_id.at[pid, 'neighbourhood']} · {by_id.at[pid, 'zoning']} · "
                                     f"{shared.tl(by_id.at[pid, 'price_tl'])}",
         )
@@ -175,7 +183,7 @@ with map_col:
         elif symbol == "Fair-price class":
             classes = priced.apply(fair_class, axis=1)
             colors = classes.map(FAIR_COLORS)
-            legend.append((f"Listings: asking vs predicted (±{ss.get('vm_tol', 15)} %)",
+            legend.append((f"Listings: asking price vs estimate (±{ss.get('vm_tol', 15)} %)",
                            [(FAIR_COLORS[k], k, "dot") for k in FAIR_COLORS if (classes == k).any()]))
         else:
             cls = np.searchsorted(breaks, priced["unit_tl_m2"].to_numpy(), side="right")
@@ -215,39 +223,41 @@ with map_col:
         st.rerun()
 
     # status bar, as at the bottom of a GIS window
-    r2 = "–" if info.r2 is None else f"{info.r2:.2f}"
-    sel_txt = f"`lat {ss.vm_sel['lat']:.5f}  lng {ss.vm_sel['lon']:.5f}`" if ss.vm_sel else "`no selection`"
-    st.caption(f"{sel_txt} · WGS 84 map, UTM 36N features · {info.name}, {info.trained_on}, n = {info.n_train}, "
-               f"spatial-CV R² {r2}, RMSE {shared.tl(info.rmse_tl_m2, 'TL/m²')}")
+    sel_txt = f"`lat {ss.vm_sel['lat']:.5f}  lng {ss.vm_sel['lon']:.5f}`" if ss.vm_sel else "`nothing selected`"
+    acc = ("" if info.r2 is None else f" · explains {info.r2:.0%} of the price differences in areas it had not seen "
+           f"(R² {info.r2:.2f}), typical error {shared.tl(info.rmse_tl_m2, 'TL/m²')}")
+    st.caption(f"{sel_txt} · Model: {info.name}, learned from {info.n_train} listings{acc}")
 
 # ---------------------------------------------------------------- PROPERTIES
 with props_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
-    shared.panel_title("Properties")
+    shared.panel_title("Selected place")
     sel = ss.vm_sel
     if sel is None:
-        st.markdown("Click any location on the map, or find a listing, to see its predicted value.")
-        st.caption("The value is computed from 40 features: the parcel details, distances to roads, the coast, "
-                   "the town centre and services (OpenStreetMap), and satellite measures within 250 m.")
+        st.markdown("Click any place on the map, or find a listing above the map, to see its estimated price.")
+        st.caption("The estimate uses 40 measured facts: the parcel details, straight-line distances to roads, the "
+                   "coast, the town centre and services (OpenStreetMap), and satellite measures within 250 m.")
+        st.page_link("app_pages/help.py", label="New here? Open the tutorial", icon=":material/school:")
         st.stop()
 
     listing = by_id.loc[sel["id"]] if sel["kind"] == "listing" else None
     x, y = to_projected(sel["lon"], sel["lat"])
     place = valuer.nearest_place(shared.places(), sel["lon"], sel["lat"])
-    rows = {"Name": sel["id"] if listing is not None else "Clicked location",
-            "Feature type": "Listing point" if listing is not None else "Location",
-            "Mahalle (nearest)": f"{place[0]} ({place[1]:.1f} km)" if place else "–",
-            "Lat, lng": f"{sel['lat']:.5f}, {sel['lon']:.5f}",
-            "UTM 36N x, y": f"{float(x):,.0f}, {float(y):,.0f}"}
+    rows = {"Name": sel["id"] if listing is not None else "Clicked place",
+            "What it is": "A listing (land for sale)" if listing is not None else "A place on the map",
+            "Nearest mahalle or village": f"{place[0]} ({place[1]:.1f} km)" if place else "–",
+            "Latitude, longitude": f"{sel['lat']:.5f}, {sel['lon']:.5f}",
+            "Map grid x, y (UTM 36N, m)": f"{float(x):,.0f}, {float(y):,.0f}"}
     if listing is not None:
         rows.update({
             "Zoning": listing["zoning"], "Area": f"{listing['area_m2']:,.0f} m²",
             "Asking price": shared.tl(listing["price_tl"]), "Asking TL/m²": shared.tl(listing["unit_tl_m2"], "TL/m²"),
-            "Emsal": "Not specified" if pd.isna(listing["far"]) else f"{listing['far']:.2f}",
-            "Gabari": "Not specified" if pd.isna(listing["max_height_m"]) else f"{listing['max_height_m']:.1f} m",
+            "Emsal (floor area ratio)": "Not stated" if pd.isna(listing["far"]) else f"{listing['far']:.2f}",
+            "Gabari (height limit)": "Not stated" if pd.isna(listing["max_height_m"])
+            else f"{listing['max_height_m']:.1f} m",
             "Title deed": listing["title_deed"], "Listed by": listing["listed_by"],
-            "Listing date": listing["listing_date"], "Location accuracy": listing["location_precision"],
+            "Listing date": listing["listing_date"], "Position on the map": listing["location_precision"],
         })
-    shared.section("Info")
+    shared.section("About this place")
     st.table(pd.DataFrame({"Value": rows}).astype(str), hide_header=True, border="horizontal",
              alt="Properties of the selected point")
 
@@ -256,20 +266,30 @@ with props_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
                    "Choose a point inside the district boundary.", icon=":material/wrong_location:")
         st.stop()
 
-    shared.section("Parcel")
+    shared.section("Parcel details")
+    st.caption("Change a detail, then press Update estimate.")
     with st.form("vm_parcel", border=False):
         c1, c2 = st.columns(2)
         c1.number_input("Area (m²)", min_value=1.0, step=50.0, format="%.0f", key="vm_area")
-        c2.selectbox("Zoning (İmar)", options("zoning", ss.get("vm_zoning")), key="vm_zoning")
+        c2.selectbox("Zoning (İmar)", options("zoning", ss.get("vm_zoning")), key="vm_zoning",
+                     help="The legal use of the land: what may be built on it.")
         c1.number_input("Emsal", min_value=0.0, max_value=5.0, step=0.05, format="%.2f", key="vm_far",
-                        placeholder="Not specified")
+                        placeholder="Not stated",
+                        help="Floor area ratio: total floor area allowed ÷ plot area (0.4 on 1,000 m² = 400 m² of "
+                             "floors). Most ads do not state it, so it changes the estimate very little.")
         c2.number_input("Gabari (m)", min_value=0.0, max_value=100.0, step=0.5, format="%.1f", key="vm_height",
-                        placeholder="Not specified")
-        c1.selectbox("Title deed", options("title_deed", ss.get("vm_title")), key="vm_title")
-        c2.selectbox("Listed by", options("listed_by", ss.get("vm_listed_by")), key="vm_listed_by")
+                        placeholder="Not stated",
+                        help="The tallest building allowed, in metres. Rarely stated in ads, so it changes the "
+                             "estimate very little.")
+        c1.selectbox("Title deed", options("title_deed", ss.get("vm_title")), key="vm_title",
+                     help="Separate title: the whole plot is yours. Shared title (hisseli): a share of a bigger "
+                          "parcel.")
+        c2.selectbox("Listed by", options("listed_by", ss.get("vm_listed_by")), key="vm_listed_by",
+                     help="Who posted the ad: owners, agents and builders price differently.")
         with st.container(horizontal=True, gap="small"):
-            st.form_submit_button("Revert", on_click=on_revert, width="stretch")
-            st.form_submit_button("Apply", type="primary", width="stretch")
+            st.form_submit_button("Reset", on_click=on_revert, width="stretch",
+                                  help="Back to the listing's own details (or the typical parcel)")
+            st.form_submit_button("Update estimate", type="primary", width="stretch")
 
     parcel = {field: clean(ss.get(key)) for field, key in PARCEL_KEYS.items()}
     result = value_at(sel["lon"], sel["lat"], tuple(sorted(parcel.items())), shared.model_key(bundle))
@@ -282,22 +302,27 @@ with props_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
     if use_oof:  # the same 80 % band around the held-out prediction
         low, high = shown * low / pred, shown * high / pred
 
-    shared.section("Valuation")
+    shared.section("Estimate")
     m1, m2 = st.columns(2)
     # units in the labels, so the numbers fit the narrow panel
-    m1.metric("Predicted TL/m²", f"{shown:,.0f}")
-    m2.metric("Parcel value, TL", f"{shown * area:,.0f}" if area else "–", help="Predicted TL/m² × area")
-    st.caption(f"80 % range {low:,.0f} – {high:,.0f} TL/m², from the cross-validation errors."
-               + (" Predicted with this listing held out of training." if use_oof else ""))
+    m1.metric("Estimated TL/m²", f"{shown:,.0f}", help="The estimated asking price per square metre")
+    m2.metric("Whole parcel, TL", f"{shown * area:,.0f}" if area else "–", help="Estimated TL/m² × area")
+    st.caption(f"Likely range: {low:,.0f} – {high:,.0f} TL/m². In 8 of 10 tests on listings the model had not "
+               "seen, the asking price fell inside such a range."
+               + (" This listing was valued while its area was hidden from the model, an honest test."
+                  if use_oof else ""))
     if bool(row["extrapolated"]):
-        st.warning("This location is further from some service (coast, town centre, roads ...) than any "
-                   "listing the model learned from. Treat the value as unreliable.", icon=":material/warning:")
+        st.warning("This place is farther from the sea, the town, a road or a service than any listing the model "
+                   "learned from, so the model is guessing. Treat the value as unreliable.",
+                   icon=":material/warning:")
 
-    shared.section("Fair-price check")
+    shared.section("Is an asking price fair?")
     c1, c2 = st.columns([3, 2], vertical_alignment="bottom")
     c1.number_input("Asking price (TL)", min_value=0.0, step=10_000.0, format="%.0f", key="vm_asking",
-                    placeholder="e.g. 2500000")
-    tol = c2.slider("Fair band ±%", 5, 30, 15, step=1, key="vm_tol")
+                    placeholder="e.g. 2500000", help="The total price in the ad, for the whole parcel.")
+    tol = c2.slider("Tolerance ±%", 5, 30, 15, step=1, key="vm_tol",
+                    help="How far from the estimate a price still counts as fair. The model's typical error is "
+                         "about 35 %, so treat the verdict as a prompt to look closer.")
     if asking := ss.get("vm_asking"):
         try:
             fp = valuer.fair_price(asking, area, shown, tol / 100)
@@ -306,10 +331,10 @@ with props_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
         else:
             alert, icon, word = LABEL_STYLE[fp.label]
             alert(f"Asking {shared.tl(fp.asking_tl_m2, 'TL/m²')} is {abs(fp.difference_pct):.0f} % "
-                  f"{'below' if fp.difference_pct < 0 else 'above'} the predicted {shared.tl(shown, 'TL/m²')}: "
-                  f"{word} the ±{tol} % fair band.", title=fp.label, icon=icon)
+                  f"{'below' if fp.difference_pct < 0 else 'above'} the estimate of {shared.tl(shown, 'TL/m²')}: "
+                  f"{word} the ±{tol} % tolerance.", title=fp.label, icon=icon)
 
-    shared.section("Value vs parcel area")
+    shared.section("Price per m² by plot size, at this place")
     prof = valuer.area_profile(result, bundle)
     base = alt.Chart(prof).encode(x=alt.X("area_m2:Q", scale=alt.Scale(type="log"), title="Parcel area (m², log)"))
     band = base.mark_area(opacity=0.18, color="#1A6FC4").encode(y="low_tl_m2:Q", y2="high_tl_m2:Q")
@@ -321,7 +346,7 @@ with props_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
     st.altair_chart((band + line + here).properties(height=190),
                     alt="Predicted TL/m² against parcel area at this location, with the 80 % range")
 
-    shared.section("Comparable listings, nearest 5")
+    shared.section("The 5 nearest listings")
     comp = valuer.comparables(listings, sel["lon"], sel["lat"], k=5, exclude=sel.get("id"))
     table = comp[["point_id", "distance_km", "zoning", "area_m2", "unit_tl_m2"]].round(
         {"area_m2": 0, "unit_tl_m2": 0}).astype({"area_m2": "Int64", "unit_tl_m2": "Int64"})  # whole m², TL
@@ -329,7 +354,8 @@ with props_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
         table.drop(columns="point_id"), hide_index=True, on_select="rerun", selection_mode="single-row",
         key=f"vm_comp_{sel.get('id')}_{sel['lat']}_{sel['lon']}",  # a fresh table per subject: no stale selection
         alt="The five nearest listings with distance, zoning, area and asking TL/m²",
-        column_config={"distance_km": st.column_config.NumberColumn("km", format="%.1f", width=40),
+        column_config={"distance_km": st.column_config.NumberColumn("km", format="%.1f", width=40,
+                                                                    help="Straight-line distance"),
                        "zoning": st.column_config.TextColumn("Zoning", width=112),
                        "area_m2": st.column_config.NumberColumn("m²", format="localized", width=56),
                        "unit_tl_m2": st.column_config.NumberColumn("TL/m²", format="localized", width=60)},
@@ -341,13 +367,14 @@ with props_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
             ss.vm_pending = select_listing(pid)
             st.rerun()
     if len(comp):
-        st.caption(f"Median asking price of these: {shared.tl(comp['unit_tl_m2'].median(), 'TL/m²')}. "
-                   "Select a row to open it.")
+        st.caption(f"Their median asking price: {shared.tl(comp['unit_tl_m2'].median(), 'TL/m²')}. Select a row "
+                   "to open that listing.")
 
-    with st.expander("Location features", icon=":material/layers:"):
+    with st.expander("What the model measured here", icon=":material/layers:"):
         dist = {c.removeprefix("dist_").removesuffix("_m").replace("_", " ").capitalize(): f"{row[c] / 1000:.2f} km"
                 for c in result.columns if c.startswith("dist_")}
-        st.table(pd.DataFrame({"Distance": dist}), border="horizontal", alt="Distances to OpenStreetMap features")
+        st.table(pd.DataFrame({"Straight-line distance": dist}), border="horizontal",
+                 alt="Distances to OpenStreetMap features")
         rs = {"ndvi": ("NDVI, vegetation", "{:.2f}"), "ndbi": ("NDBI, built-up", "{:.2f}"),
               "mndwi": ("MNDWI, water", "{:.2f}"), "night_lights": ("Night lights, nW/cm²/sr", "{:.1f}"),
               "elevation_m": ("Elevation", "{:,.0f} m"), "slope_deg": ("Slope", "{:.1f}°"),

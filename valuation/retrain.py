@@ -81,7 +81,9 @@ def upload_rows(accepted: pd.DataFrame, distances: DistanceLayers, today: date |
 # ----------------------------------------------------------------------------- model
 def fixed_spec(bundle: dict) -> ModelSpec:
     """The bundle's model type with its tuned parameters fixed (no search)."""
-    spec = model_specs()[bundle["model_name"]]
+    from valuation.modelling import quick_specs
+
+    spec = {**quick_specs(), **model_specs()}[bundle["model_name"]]
     params = dict(bundle.get("params") or {})
     return ModelSpec(spec.name, lambda: spec.make().set_params(**params), scale=spec.scale, tree=spec.tree)
 
@@ -154,11 +156,19 @@ def seed_fits(shipped: dict, train: pd.DataFrame) -> list:
     out = []
     for seed in NOISE_SEEDS:
         alt = pipeline(fixed_spec(shipped), shipped["numeric"], shipped["categorical"])
-        if "random_state" not in alt.named_steps["model"].get_params():
+        if "random_state" not in alt.named_steps["model"].get_params() or bundle_is_deterministic(alt):
             return []
         alt.set_params(model__random_state=seed)
         out.append(alt.fit(train[shipped["numeric"] + shipped["categorical"]], train[LOG_TARGET].to_numpy()))
     return out
+
+
+def bundle_is_deterministic(pipe) -> bool:
+    """True for models whose fit does not depend on the seed (linear models, a mean): no refit noise to measure."""
+    from sklearn.dummy import DummyRegressor
+    from sklearn.linear_model import Ridge
+
+    return isinstance(pipe.named_steps["model"], (DummyRegressor, Ridge))
 
 
 T_CRIT_2DF = 4.303  # two-sided 95 % t value with 2 degrees of freedom (3 seed-matched pairs)

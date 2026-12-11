@@ -31,7 +31,7 @@ VIEWS = ["Value map", "Price index", "Change"]
 FEATURE_COLOR, ROAD_COLOR = "#3BB2A5", "#C2185B"
 RESULTS_MD = shared.ROOT / "docs" / "model_results.md"
 
-shipped = shared.model_bundle()
+shipped = shared.base_model()  # version 1 of the chosen model (the shipped LightGBM unless another was picked)
 if shipped is None:
     st.error("No trained model yet. Run `scripts/build_dataset.py`, then `scripts/train_models.py`.",
              icon=":material/error:")
@@ -138,12 +138,14 @@ with st.container(border=True):
         st.metric("Trained", str(info.trained_on), border=True)
         st.metric("Model", info.name, border=True)
         st.metric("Training listings", f"{info.n_train:,}", border=True)
-        st.metric("Spatial-CV R²", "–" if info.r2 is None else f"{info.r2:.3f}", border=True,
-                  help="Spatial block cross-validation: whole 2 km blocks are held out, so a test listing never has "
+        st.metric("Accuracy, R²", "–" if info.r2 is None else f"{info.r2:.3f}", border=True,
+                  help="Share of the price differences explained in areas the model had not seen (1 = perfect, "
+                       "0 = no better than the average). Spatial block cross-validation: whole 2 km blocks are held out, so a test listing never has "
                        "a near-identical neighbour in training. Version 1's score comes from nested tuning (the "
                        "report's number); retrained versions keep version 1's parameters, so Retrain and compare "
                        "scores every version that same way (fixed parameters) to compare like with like.")
-        st.metric("RMSE", "–" if info.rmse_tl_m2 is None else f"{info.rmse_tl_m2:,.0f} TL/m²", border=True)
+        st.metric("Typical error (RMSE)", "–" if info.rmse_tl_m2 is None else f"{info.rmse_tl_m2:,.0f} TL/m²",
+                  border=True, help="The typical size of an error in TL per m²; large misses count more.")
 
 section = st.segmented_control("Section", SECTIONS, default=SECTIONS[0], key="dm_section", required=True,
                                label_visibility="collapsed")
@@ -264,7 +266,8 @@ elif section == "Retrain and compare":
                     + (f" **+ {' and '.join(what)}**." if what else
                        (". None of the uploaded rows passed the checks: see the problems in **Upload**."
                         if listing_file or feature_file else ". Upload listings or features first (section **Upload**).")))
-        st.caption("The model is refitted with the tuned parameters of version 1 (the full tuning takes several "
+        st.caption(f"Model: {shipped['model_name']} (change it in the menu at the top right). "
+                   "The model is refitted with the tuned parameters of version 1 (the full tuning takes several "
                    "minutes, too long for a web request). Before and after are scored the same way: spatial block "
                    "cross-validation with 2 km blocks. Each retrain starts from the version 1 data plus the files "
                    "uploaded now.")
@@ -280,6 +283,7 @@ elif section == "Retrain and compare":
             version_scores(active)
             st.write("Refitting and scoring the new version ...")
             new = retrain.retrain(shipped, base_rows(), new_rows, features, version_no=next_no, parent=active)
+            new["base_name"] = shipped["model_name"]
             new["listings"] = retrain.public_listings_for(new, shared.listings(shipped), new_rows)
             st.write("Predicting the district with the new version ...")
             grid_values(new)
@@ -372,7 +376,7 @@ elif section == "Retrain and compare":
                             st.markdown(f"**{label}** · {retrain.version_label(b)}")
                             key = shared.model_key(b)
                             layer = (maplayers.price_layer(key, pred["pred_tl_m2"], pred["extrapolated"], cells, meta,
-                                                           breaks, title="Predicted TL/m², typical parcel")
+                                                           breaks, title="Estimated TL/m², typical parcel")
                                      if view == "Value map" else maplayers.index_layer(key, index, cells, meta, median))
                             fmap, legend = maplayers.base_map(shared.MANAVGAT_CENTER, "Streets",
                                                               shared.boundary_geojson(), grid_layer=layer,

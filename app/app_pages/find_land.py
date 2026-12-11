@@ -64,33 +64,38 @@ search_col, map_col, results_col = st.columns([1.2, 3.2, 1.7], gap="small")
 
 # ---------------------------------------------------------------- SEARCH
 with search_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
-    shared.panel_title("Search")
+    shared.panel_title("What are you looking for?")
     st.number_input("Maximum budget (TL)", min_value=0.0, step=250_000.0, format="%.0f", key="fl_budget",
                     placeholder="Any")
     c1, c2 = st.columns(2)
     c1.number_input("Area from (m²)", min_value=0.0, step=100.0, format="%.0f", key="fl_area_min", placeholder="Any")
     c2.number_input("to (m²)", min_value=0.0, step=100.0, format="%.0f", key="fl_area_max", placeholder="Any")
     st.pills("Zoning (İmar durumu)", zonings, selection_mode="multi", key="fl_zonings")
-    st.checkbox("Hide shared-title listings", key="fl_hide_shared",
-                help="Hisseli tapu: a share of a bigger parcel. Its price per m² often misleads.")
-    st.pills("Value class", list(valuer.VALUE_CLASSES), selection_mode="multi", key="fl_classes",
-             help="Asking TL/m² against the model's value for that listing, predicted while it was held out of "
-                  "training. Fair = within the band below.")
-    st.slider("Fair band ±%", 5, 30, step=1, key="fl_tol")
+    st.checkbox("Hide shared title deeds (hisseli)", key="fl_hide_shared",
+                help="Hisseli tapu: the buyer gets a share of a bigger parcel. Its price per m² often misleads.")
+    st.pills("Asking price compared with the estimate", list(valuer.VALUE_CLASSES), selection_mode="multi",
+             key="fl_classes",
+             help="Each asking price per m² against the model's estimate for that listing, made while its area was "
+                  "hidden from the model. Fair = within the tolerance below.")
+    st.slider("Tolerance ±%", 5, 30, step=1, key="fl_tol",
+              help="How far from the estimate a price still counts as fair.")
     st.divider()
     shared.section("Map layers")
-    st.selectbox("Basemap", ["Satellite", "Streets", "None"], key="fl_basemap",
-                 help="Online tiles, optional. With None the map uses only the app's own local layers.")
+    st.selectbox("Background map", ["Satellite", "Streets", "None"], key="fl_basemap",
+                 help="Street map or satellite photo from the internet, optional. With None the map uses "
+                      "only the app's own local layers.")
     grid_ok = shared.grid_cells() is not None
-    show_grid = st.checkbox(f"Value grid, {shared.grid_cell_label()}", value=False, key="fl_show_grid", disabled=not grid_ok,
-                            help=f"Predicted TL/m² of a typical parcel in every {shared.grid_cell_label()} cell.")
+    show_grid = st.checkbox(f"Estimated value map ({shared.grid_cell_label()} squares)", value=False,
+                            key="fl_show_grid", disabled=not grid_ok,
+                            help=f"The estimated price per m² of a typical parcel in every "
+                                 f"{shared.grid_cell_label()} square.")
     grid_options = [None, *bundle.get("categories", {}).get("zoning", [])]
-    grid_zoning = st.selectbox("Grid parcel zoning", grid_options, key="fl_grid_zoning", disabled=not show_grid,
+    grid_zoning = st.selectbox("Value map: zoning of the parcel", grid_options, key="fl_grid_zoning", disabled=not show_grid,
                                format_func=lambda z: f"Typical parcel ({reference_zoning})" if z is None else z,
                                help="The same typical parcel valued under each zoning. Zonings with few listings "
                                     "get values close to the typical parcel's, as the model has little to learn "
                                     "from.")
-    grid_classes = st.pills("Grid value classes (TL/m²)", price_labels, selection_mode="multi",
+    grid_classes = st.pills("Value map: price classes shown (TL/m²)", price_labels, selection_mode="multi",
                             default=price_labels, key="fl_grid_classes", disabled=not show_grid)
     show_boundary = st.checkbox("District boundary", value=True, key="fl_show_boundary")
     osm_on = [layer for layer in ("main_roads", "coast")
@@ -153,9 +158,8 @@ with map_col:
             ss.fl_sel = pid
             st.rerun()
 
-    r2 = "–" if info.r2 is None else f"{info.r2:.2f}"
-    st.caption(f"Numbered: the {TOP_N} best-value matches · WGS 84 map · {info.name}, {info.trained_on}, "
-               f"n = {info.n_train}, spatial-CV R² {r2}")
+    st.caption(f"Numbered: the {TOP_N} matches furthest below the estimate · Model: {info.name}, learned from "
+               f"{info.n_train} listings")
 
 # ---------------------------------------------------------------- RESULTS
 with results_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
@@ -165,9 +169,10 @@ with results_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
         st.stop()
     m1, m2 = st.columns(2)
     m1.metric("Matches", f"{len(results)}")
-    m2.metric("Median TL/m²", f"{results['unit_tl_m2'].median():,.0f}", help="Median asking price per m²")
+    m2.metric("Median TL/m²", f"{results['unit_tl_m2'].median():,.0f}",
+              help="The middle asking price per m² of the matches")
 
-    shared.section("Best value first")
+    shared.section("Best value first (furthest below the estimate)")
     table = results[["rank", "point_id", "price_tl", "difference_pct", "outside_range"]].assign(
         outside_range=results["outside_range"].map({True: "check", False: ""}))
     picked = st.dataframe(
@@ -177,7 +182,9 @@ with results_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
         column_config={"rank": st.column_config.NumberColumn("#", width=28),
                        "point_id": st.column_config.TextColumn("Listing", width=60),
                        "price_tl": st.column_config.NumberColumn("TL", format="compact", width=56),
-                       "difference_pct": st.column_config.NumberColumn("vs model", format="%+.0f%%", width=64),
+                       "difference_pct": st.column_config.NumberColumn(
+                           "vs estimate", format="%+.0f%%", width=72,
+                           help="Asking price per m² against the estimate: −20 % = 20 % cheaper"),
                        "outside_range": st.column_config.TextColumn(
                            "", width=44, help="The gap is larger than the model's usual error: check the listing")},
     )
@@ -186,7 +193,7 @@ with results_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
         ss.fl_sel = results["point_id"].iloc[rows[0]]
         st.rerun()
     n_check = int(results["outside_range"].sum())
-    st.caption("vs model: asking TL/m² against the model's value for that listing; −20 % = 20 % cheaper. "
+    st.caption("vs estimate: asking price per m² against the model's estimate; −20 % = 20 % cheaper. "
                + (f"{n_check} marked check: the gap is beyond the model's usual error (its 80 % range), so the "
                   "model may simply be wrong there, e.g. inland villages with few listings." if n_check else ""))
 
@@ -195,8 +202,8 @@ with results_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
         shared.section(f"Listing {ss.fl_sel}")
         details = {"Neighbourhood": r.neighbourhood, "Zoning": r.zoning, "Area": f"{r.area_m2:,.0f} m²",
                    "Asking price": shared.tl(r.price_tl), "Asking TL/m²": shared.tl(r.unit_tl_m2, "TL/m²"),
-                   "Model value": shared.tl(r.oof_tl_m2, "TL/m²"),
-                   "Value class": r.value_class + (" (check: beyond the model's usual error)"
+                   "Estimate": shared.tl(r.oof_tl_m2, "TL/m²"),
+                   "Compared with the estimate": r.value_class + (" (check: beyond the model's usual error)"
                                                    if r.outside_range else ""),
                    "Title deed": r.title_deed, "Listing date": r.listing_date}
         st.table(pd.DataFrame({"Value": details}).astype(str), hide_header=True, border="horizontal",

@@ -28,54 +28,7 @@ SRC = ROOT / "docs" / "guide" / "guide.src.html"
 OUT_HTML, OUT_PDF = ROOT / "docs" / "guide" / "guide.html", ROOT / "docs" / "GUIDE.pdf"
 
 # column -> (what it is, why it could matter for the price)
-FEATURES = {
-    "Parcel details, typed from the ad": [
-        ("area_m2", "size of the plot in m²", "buyers pay less per m² for a big plot"),
-        ("log_area_m2", "natural logarithm of the area", "the same fact on a stretched scale"),
-        ("far", "floor area allowed ÷ plot area", "more floor area, more to sell later"),
-        ("max_height_m", "tallest building allowed, m", "same reason"),
-        ("listing_age_days", "days since the ad was posted", "asking prices drift over time"),
-        ("zoning", "legal use: field, housing, tourism …", "decides what may be built"),
-        ("title_deed", "separate, shared (hisseli) …", "a shared deed is harder to use"),
-        ("listed_by", "agency, owner, builder, bank", "sellers price differently"),
-    ],
-    "Distances, from OpenStreetMap": [
-        ("dist_city_centre_m", "to Manavgat town centre", "jobs, shops, offices"),
-        ("dist_main_road_m", "to a main road", "access"),
-        ("dist_public_transport_m", "to a bus stop", "access; stops follow settlements"),
-        ("dist_school_m", "to a school", "daily life"),
-        ("dist_hospital_m", "to a hospital or clinic", "daily life"),
-        ("dist_park_m", "to a park or playground", "parks mark built-up quarters"),
-        ("dist_coast_m", "to the sea", "tourism and view"),
-        ("dist_river_m", "to a river", "water, view, flood risk"),
-        ("dist_hotel_m", "to a hotel or resort", "marks the tourism zone"),
-    ],
-    "Surroundings seen from space (mean within 250 m)": [
-        ("night_lights", "light given off at night", "how developed and busy the area is"),
-        ("elevation_m", "height above sea level", "coastal plain against mountains"),
-        ("slope_deg", "steepness in degrees", "steep ground is costly to build on"),
-        ("northness", "1 faces north, −1 south", "sun exposure"),
-        ("eastness", "1 faces east, −1 west", "sun exposure"),
-        ("tpi_m", "above (+) or below (−) the land around", "ridge top or valley floor"),
-        ("roughness_m", "how uneven the ground is", "cost of preparing the plot"),
-        ("built_share", "share covered by buildings, 2020", "urban or rural"),
-        ("built_change", "growth of that share, 2000–2020", "where the town is expanding"),
-        ("land_cover", "class under the point (10 m)", "what is there now"),
-        ("lc_built_share", "share classed built-up", "urban or rural"),
-        ("lc_vegetation_share", "share of trees, shrubs, grass", "undeveloped land"),
-        ("lc_cropland_share", "share classed cropland", "farming area"),
-        ("ndvi", "greenness index", "vegetation"),
-        ("ndbi", "built-surface index", "buildings and bare ground"),
-        ("mndwi", "open-water index", "sea, river, lake nearby"),
-        ("ndmi", "moisture index", "irrigated or dry"),
-        ("savi", "greenness corrected for soil", "thin vegetation"),
-        ("evi", "greenness for dense vegetation", "forest and orchards"),
-        ("bsi", "bare-soil index", "empty or ploughed land"),
-        ("s1_vv_db", "radar echo, same polarisation (dB)", "rough surfaces and walls"),
-        ("s1_vh_db", "radar echo, crossed polarisation (dB)", "plant volume"),
-        ("s1_vv_vh_ratio_db", "difference of the two echoes (dB)", "surface type"),
-    ],
-}
+from valuation.explain import FEATURES  # noqa: E402  (shared with the app's help page)
 
 
 def feature_table(res) -> str:
@@ -102,9 +55,10 @@ def main() -> None:
         kind, name = m.group(1), m.group(2)
         if kind == "table":
             return feature_table(res)
-        if name == "tree":
-            return dg.tree(extra["tree"], NAMES)
-        return getattr(dg, name)()
+        drawing = dg.tree(extra["tree"], NAMES) if name == "tree" else getattr(dg, name)()
+        # the app's Help page shows the same schemes
+        (SRC.parent / "figures" / f"scheme_{name}.svg").write_text(drawing, encoding="utf-8")
+        return drawing
 
     page = re.sub(r"\{\{(diagram|table):(\w+)\}\}", sub, page)
     missing = [src for src in re.findall(r'<img src="([^"]+)"', page) if not (SRC.parent / src).exists()]

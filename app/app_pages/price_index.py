@@ -116,23 +116,27 @@ def describe(value: float) -> str:
 index_col, map_col, details_col = st.columns([1.2, 3.2, 1.7], gap="small")
 
 with index_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
-    shared.panel_title("Index")
-    level = st.segmented_control("Level", ["Grid", "Mahalle"], default="Grid", key="pi_level", width="stretch",
-                                 help=f"Grid: one value per {shared.grid_cell_label()} cell. Mahalle: the median index of the cells in "
-                                      "each mahalle or village area.") or "Grid"
-    zoning = st.selectbox("Parcel zoning", [None, *bundle.get("categories", {}).get("zoning", [])], key="pi_zoning",
+    shared.panel_title("Price index")
+    st.caption("100 = the middle (median) of the district. 150 = 50 % dearer, 50 = half the price.")
+    level = st.segmented_control("Show by", ["Grid", "Mahalle"], default="Grid", key="pi_level", width="stretch",
+                                 format_func=lambda v: f"{shared.grid_cell_label()} squares" if v == "Grid" else v,
+                                 help=f"Squares: one value per {shared.grid_cell_label()} square. Mahalle: the median "
+                                      "index of the squares in each mahalle or village area.") or "Grid"
+    zoning = st.selectbox("Zoning of the parcel", [None, *bundle.get("categories", {}).get("zoning", [])],
+                          key="pi_zoning",
                           format_func=lambda z: f"Typical parcel ({reference.get('zoning', '?')})" if z is None else z,
                           help="The same typical parcel (median area) valued in every cell, under this zoning.")
-    shown_labels = st.pills("Index classes shown", labels, selection_mode="multi", default=labels, key="pi_classes")
+    shown_labels = st.pills("Index classes shown on the map", labels, selection_mode="multi", default=labels, key="pi_classes")
     shown = [labels.index(lb) for lb in shown_labels or []]
     st.divider()
     shared.section("Map layers")
-    st.selectbox("Basemap", ["Streets", "Satellite", "None"], key="pi_basemap",
-                 help="Online tiles, optional. With None the map uses only the app's own local layers.")
+    st.selectbox("Background map", ["Streets", "Satellite", "None"], key="pi_basemap",
+                 help="Street map or satellite photo from the internet, optional. With None the map uses "
+                      "only the app's own local layers.")
     show_boundary = st.checkbox("District boundary", value=True, key="pi_show_boundary")
     osm_on = [layer for layer in ("main_roads", "coast")
               if st.checkbox(maplayers.OSM_STYLE[layer][0], value=True, key=f"pi_osm_{layer}")]
-    st.caption(f"Model {info.name}, {info.trained_on}, n = {info.n_train}. Typical parcel: "
+    st.caption(f"Model: {info.name}, learned from {info.n_train} listings. Typical parcel: "
                f"{reference.get('area_m2', 0):,.0f} m², {reference.get('title_deed', '?')}.")
 
 pred, index, median = index_grid(key, bundle, zoning)
@@ -186,18 +190,20 @@ with map_col:
 with details_col, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
     shared.panel_title("Details")
     m1, m2 = st.columns(2)
-    m1.metric("Median TL/m²", f"{median:,.0f}", help="The district median of reliable cells: index 100")
-    m2.metric("Indexed", f"{np.isfinite(index).mean():.0%}", help="Share of cells inside the training range")
+    m1.metric("Median TL/m²", f"{median:,.0f}",
+              help="The middle estimate of the district's reliable squares: this is index 100")
+    m2.metric("Area with a value", f"{np.isfinite(index).mean():.0%}",
+              help="Share of the district inside the training range; grey squares have no reliable value")
 
     if ss.get("pi_click"):
         lat, lon = ss.pi_click
-        shared.section("Clicked point")
+        shared.section("Clicked place")
         i = cell_at(lon, lat)
         name = mahalle_at(lon, lat)
-        rows = {"Lat, lng": f"{lat:.5f}, {lon:.5f}"}
+        rows = {"Latitude, longitude": f"{lat:.5f}, {lon:.5f}"}
         if i is not None:
             value = float(index[i])
-            rows.update({"Cell index": "–" if not np.isfinite(value) else f"{value:.0f} ({describe(value)})",
+            rows.update({"Index of this square": "–" if not np.isfinite(value) else f"{value:.0f} ({describe(value)})",
                          "Cell TL/m²": shared.tl(float(pred["pred_tl_m2"].iloc[i]), "TL/m²")})
         else:
             rows["Cell"] = "outside the district"

@@ -48,23 +48,7 @@ plt.rcParams.update({
 })
 
 # plain names used on every axis and legend
-NAMES = {
-    "area_m2": "Parcel area", "log_area_m2": "Parcel area (log)", "far": "Emsal (floor area ratio)",
-    "max_height_m": "Gabari (height limit)", "listing_age_days": "Age of the ad", "zoning": "Zoning",
-    "title_deed": "Title deed type", "listed_by": "Who listed it", "dist_city_centre_m": "Distance to Manavgat town",
-    "dist_main_road_m": "Distance to a main road", "dist_public_transport_m": "Distance to a bus stop",
-    "dist_school_m": "Distance to a school", "dist_hospital_m": "Distance to a hospital or clinic",
-    "dist_park_m": "Distance to a park", "dist_coast_m": "Distance to the sea", "dist_river_m": "Distance to a river",
-    "dist_hotel_m": "Distance to a hotel", "ndvi": "NDVI (green vegetation)", "ndbi": "NDBI (built surfaces)",
-    "mndwi": "MNDWI (open water)", "ndmi": "NDMI (moisture)", "savi": "SAVI (vegetation, soil corrected)",
-    "evi": "EVI (dense vegetation)", "bsi": "BSI (bare soil)", "s1_vv_db": "Radar VV", "s1_vh_db": "Radar VH",
-    "s1_vv_vh_ratio_db": "Radar VV/VH ratio", "night_lights": "Night lights", "elevation_m": "Elevation",
-    "slope_deg": "Slope", "northness": "Faces north or south", "eastness": "Faces east or west",
-    "tpi_m": "Ridge or valley (TPI)", "roughness_m": "Terrain roughness", "built_share": "Built-up share (GHSL)",
-    "built_change": "Growth of built-up 2000-2020", "land_cover": "Land cover class",
-    "lc_built_share": "Built-up share (WorldCover)", "lc_vegetation_share": "Vegetation share",
-    "lc_cropland_share": "Cropland share",
-}
+from valuation.explain import NAMES  # noqa: E402  (shared with the app's help page)
 
 
 def save(fig, name):

@@ -182,7 +182,7 @@ def class_image(key: str, _classes: np.ndarray, meta_json: str, palette: tuple, 
 
 
 def price_layer(key: str, pred_tl_m2, extrapolated, cells, meta: dict, breaks, shown=None,
-                title: str = "Predicted TL/m² (grid)"):
+                title: str = "Estimated TL/m²"):
     """(rgba, bounds, legend section) of predicted TL/m² in the price classes, optionally only `shown` classes."""
     from valuation.grid import to_raster
 
@@ -195,7 +195,7 @@ def price_layer(key: str, pred_tl_m2, extrapolated, cells, meta: dict, breaks, s
                                json.dumps(meta), tuple(PRICE_COLORS))
     items = [it for i, it in enumerate(price_items(breaks)) if shown is None or i in set(shown)]
     return rgba, bounds, (title, [(c, lbl, "square") for c, lbl in items]
-                          + [(NO_VALUE_GREY, "Outside training range", "square")])
+                          + [(NO_VALUE_GREY, "No reliable value (outside the data)", "square")])
 
 
 def index_layer(key: str, index, cells, meta: dict, median_tl_m2: float, shown=None):
@@ -211,10 +211,10 @@ def index_layer(key: str, index, cells, meta: dict, median_tl_m2: float, shown=N
     items = [(c, lbl, "square") for i, (c, lbl) in enumerate(zip(INDEX_COLORS, index_labels()))
              if shown is None or i in set(shown)]
     return rgba, bounds, (f"Price index (100 = district median, {median_tl_m2:,.0f} TL/m²)",
-                          items + [(NO_VALUE_GREY, "Not indexed: outside training range", "square")])
+                          items + [(NO_VALUE_GREY, "No reliable value (outside the data)", "square")])
 
 
-def change_layer(key: str, change_pct, cells, meta: dict, title: str = "Change in predicted TL/m²"):
+def change_layer(key: str, change_pct, cells, meta: dict, title: str = "Change in the estimate"):
     """(rgba, bounds, legend section) of a scenario's % change per cell; cells that barely change are not drawn."""
     from valuation.grid import to_raster
     from valuation.scenario import CHANGE_COLORS, NO_CHANGE_CLASS, change_class, change_labels
@@ -267,7 +267,7 @@ def base_map(center, basemap: str, boundary_geojson: str | None, osm_layers=(), 
     for layer in osm_layers:
         add_osm_layer(fmap, layer)
     if osm_layers:
-        legend.append(("Reference (OSM)", [(OSM_STYLE[layer][1], OSM_STYLE[layer][0], OSM_STYLE[layer][2])
+        legend.append(("OpenStreetMap", [(OSM_STYLE[layer][1], OSM_STYLE[layer][0], OSM_STYLE[layer][2])
                                            for layer in osm_layers]))
     return fmap, legend
 

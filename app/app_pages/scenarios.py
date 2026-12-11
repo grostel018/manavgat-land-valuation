@@ -130,24 +130,29 @@ def options(field: str, current) -> list:
 left, map_col, right = st.columns([1.2, 3.2, 1.7], gap="small")
 
 with left, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
-    shared.panel_title("Scenario")
-    shared.section("1. Parcel")
+    shared.panel_title("What if ...?")
+    shared.section("1. Choose a parcel")
     st.selectbox("Start from a listing", listings["point_id"].tolist(), key="sc_pick", on_change=on_pick,
                  placeholder="A listing, or click the map", label_visibility="collapsed",
                  format_func=lambda pid: f"{pid} · {by_id.at[pid, 'neighbourhood']} · {by_id.at[pid, 'zoning']}")
     shared.section("2. Change the parcel")
     before = base_parcel()
     c1, c2 = st.columns(2)
-    c1.selectbox("Zoning", options("zoning", ss.get("sc_zoning")), key="sc_zoning")
-    c2.selectbox("Title deed", options("title_deed", ss.get("sc_title")), key="sc_title")
+    c1.selectbox("Zoning", options("zoning", ss.get("sc_zoning")), key="sc_zoning",
+                 help="The legal use of the land: what may be built on it.")
+    c2.selectbox("Title deed", options("title_deed", ss.get("sc_title")), key="sc_title",
+                 help="Separate title: the whole plot. Shared title (hisseli): a share of a bigger parcel.")
     c1.number_input("Emsal", min_value=0.0, max_value=5.0, step=0.05, format="%.2f", key="sc_far",
-                    placeholder="Not specified")
+                    placeholder="Not stated",
+                    help="Floor area ratio: floor area allowed ÷ plot area. Most ads do not state it, so the model "
+                         "learned little from it and changing it moves the value very little.")
     c2.number_input("Gabari (m)", min_value=0.0, max_value=100.0, step=0.5, format="%.1f", key="sc_height",
-                    placeholder="Not specified")
+                    placeholder="Not stated", help="The tallest building allowed, in metres (rarely stated).")
     st.button("Undo parcel changes", icon=":material/undo:", on_click=reset_parcel_changes, width="stretch")
-    shared.section("3. Add features on the map")
-    mode = st.segmented_control("Map click", MODES, default=MODES[0], key="sc_mode", width="stretch") or MODES[0]
-    kind = st.selectbox("Feature", list(scenario.FEATURE_TYPES), key="sc_kind", disabled=mode != MODES[1],
+    shared.section("3. Add something nearby")
+    mode = st.segmented_control("A click on the map will", MODES, default=MODES[0], key="sc_mode",
+                                width="stretch") or MODES[0]
+    kind = st.selectbox("What to add", list(scenario.FEATURE_TYPES), key="sc_kind", disabled=mode != MODES[1],
                         help="Click the map to place it. A road takes two or more clicks, then Finish road.")
     if mode == MODES[1] and kind == "Main road":
         st.caption(f"Road: {len(ss.sc_draft)} point(s) clicked")
@@ -161,10 +166,12 @@ with left, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
             st.button("Clear all", icon=":material/delete_sweep:", on_click=clear_features, width="stretch")
     st.divider()
     shared.section("Map layers")
-    st.selectbox("Basemap", ["Streets", "Satellite", "None"], key="sc_basemap",
-                 help="Online tiles, optional. With None the map uses only the app's own local layers.")
-    show_change = st.checkbox("Change map", value=True, key="sc_show_change", disabled=g is None,
-                              help=f"% change of the typical parcel's predicted value in every {shared.grid_cell_label()} cell.")
+    st.selectbox("Background map", ["Streets", "Satellite", "None"], key="sc_basemap",
+                 help="Street map or satellite photo from the internet, optional. With None the map uses "
+                      "only the app's own local layers.")
+    show_change = st.checkbox("Map of value changes", value=True, key="sc_show_change", disabled=g is None,
+                              help=f"How much the typical parcel's estimate changes, in %, in every "
+                                   f"{shared.grid_cell_label()} square, because of what you added.")
     show_boundary = st.checkbox("District boundary", value=True, key="sc_show_boundary")
     osm_on = [layer for layer in ("main_roads", "coast")
               if st.checkbox(maplayers.OSM_STYLE[layer][0], value=True, key=f"sc_osm_{layer}")]
@@ -215,8 +222,8 @@ with map_col:
         ss.sc_seen_click = click
         ss.sc_pending = ("parcel" if mode == MODES[0] else kind, click[0], click[1])
         st.rerun()
-    st.caption(f"{info.name}, {info.trained_on}, n = {info.n_train} · the change map shows the typical parcel "
-               "(median area, most common zoning) in every cell; the parcel's own changes are on the right")
+    st.caption(f"Model: {info.name} · the map of value changes shows the typical parcel (median area, most common "
+               "zoning) in every square; your parcel's own result is on the right")
 
 with right, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
     shared.panel_title("Result")
@@ -251,8 +258,8 @@ with right, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
         names = {"zoning": "Zoning", "far": "Emsal", "max_height_m": "Gabari (m)", "title_deed": "Title deed"}
         for field, label in names.items():
             if before.get(field) != after.get(field):
-                rows.append((label, str(before.get(field) or "Not specified"),
-                             str(after.get(field) or "Not specified")))
+                rows.append((label, str(before.get(field) or "Not stated"),
+                             str(after.get(field) or "Not stated")))
         for spec in DISTANCE_LAYERS.values():
             col = spec["column"]
             if col in res and abs(a[col] - b[col]) >= 1:
@@ -265,11 +272,12 @@ with right, st.container(border=True, height=MAP_HEIGHT + TOOLBAR_HEIGHT):
             st.caption("Nothing changed yet for this parcel.")
 
     if changes is not None:
-        shared.section("Change map")
+        shared.section("Map of value changes")
         moved = changes[changes["change_pct"].abs() >= 1]
         cell_km2 = (g[1]["cell"] / 1000) ** 2
         c1, c2 = st.columns(2)
-        c1.metric("Cells changed", f"{len(moved):,}", help="Typical-parcel value changed by 1 % or more")
+        c1.metric("Squares changed", f"{len(moved):,}",
+                  help=f"{shared.grid_cell_label()} squares where the typical parcel's estimate moved by 1 % or more")
         c2.metric("Largest change", f"{changes['change_pct'].abs().max():.1f} %")
         if len(moved):
             st.caption(f"{len(moved) * cell_km2:,.1f} km² affected; median change there "
