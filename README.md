@@ -11,15 +11,22 @@
 
 Data frozen 8 Dec 2026 (300 listings). Final model: LightGBM, spatial-CV R² 0.671, RMSE 6,266 TL/m² ([docs/model_results.md](docs/model_results.md)). Report draft: [docs/REPORT.md](docs/REPORT.md) (PDF: `python scripts/build_report.py`). Decisions and plan: [docs/PLAN.md](docs/PLAN.md); progress: [docs/STATUS.md](docs/STATUS.md). What each member does until the deadline, and how to get the data files and run the app: [docs/TEAM_GUIDE.md](docs/TEAM_GUIDE.md).
 
+**Complete manual (every command, publishing on GitHub, hosting on Hugging Face, the Zenodo DOI, troubleshooting): [docs/REPO_GUIDE.md](docs/REPO_GUIDE.md).**
+
 ## Setup
 
 ```powershell
-git clone https://github.com/grostel018/cme434-manavgat-land-valuation.git CME434-GIS
+git clone <this repository's URL> CME434-GIS
 cd CME434-GIS
 py -3.12 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
-copy settings.example.toml settings.toml   # then edit collector + data_dir
+.venv\Scripts\python -m streamlit run app/app.py
 ```
+
+The public repository includes the data files the app needs (`data/processed/`, `models/`, `data/raw/gee/`), so the
+app runs right after cloning. In the team's private repository they come as a private zip (docs/TEAM_GUIDE.md,
+section 3). A local `settings.toml` (`copy settings.example.toml settings.toml`) is only needed for the collection
+form and the Earth Engine script. Everything else, step by step: [docs/REPO_GUIDE.md](docs/REPO_GUIDE.md).
 
 ## Listing collection form
 
@@ -29,7 +36,7 @@ The form is a local helper for entering listings **by hand**. You read the listi
 .venv\Scripts\python -m streamlit run collector/app.py
 ```
 
-Listings are saved to `data/listings/listings_<collector>.csv` and shared through this **private** repository (`git pull` before collecting, `git push` after). The public release is a clean copy without them: see docs/PLAN.md, "Publishing".
+Listings are saved to `data/listings/listings_<collector>.csv`. During collection they were shared through the team's **private** repository (`git pull` before collecting, `git push` after). The public repository keeps every version of these files with only the public columns (location, price, area, zoning, dates); the listing numbers, URLs, block / parcel numbers and notes are only in the report's private appendix (docs/PLAN.md, "Publishing").
 
 **Full step-by-step instructions for collectors: [docs/COLLECTOR_GUIDE.md](docs/COLLECTOR_GUIDE.md).**
 

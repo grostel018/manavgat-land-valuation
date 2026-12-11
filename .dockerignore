@@ -1,0 +1,14 @@
+# Files the container does not need (see Dockerfile). The data folders are NOT listed: the app needs them.
+.git
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+.ipynb_checkpoints
+cache
+settings.toml
+private
+*.zip
+*.csv.tmp
+.made-by-make_public_copy
