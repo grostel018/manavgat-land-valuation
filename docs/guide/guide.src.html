@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How land in Manavgat gets a value: the project explained</title>
+<style>
+@page { size: A4; margin: 15mm 15mm 17mm 15mm; @bottom-center { content: counter(page); font: 9pt "Segoe UI"; color: #8a8984; } }
+@page :first { @bottom-center { content: ""; } }
+body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.5pt; line-height: 1.5; color: #20201e; margin: 0; }
+h1 { font-size: 21pt; color: #0b2a4a; line-height: 1.35; margin: 0 0 5mm; }
+h2 { font-size: 15pt; color: #fff; background: #0b2a4a; padding: 6px 12px; border-radius: 6px; margin: 8mm 0 4mm; break-after: avoid; }
+h3 { font-size: 12.5pt; color: #1c5cab; margin: 5mm 0 2mm; break-after: avoid; }
+p { margin: 0 0 2.6mm; }
+ul, ol { margin: 0 0 3mm; padding-left: 6mm; }
+li { margin-bottom: 1mm; }
+code { background: #e8f1fd; padding: 0 3px; border-radius: 3px; font-size: 8.8pt; }
+table { border-collapse: collapse; width: 100%; margin: 2mm 0 4mm; font-size: 9.3pt; line-height: 1.45; }
+tr { break-inside: avoid; }
+th { background: #0b2a4a; color: #fff; text-align: left; padding: 4px 6px; }
+td { border-bottom: 1px solid #d9d8d2; padding: 4px 6px; vertical-align: top; }
+.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.group td { background: #e8f1fd; font-weight: 600; }
+tr.pick td { background: #fdf0d0; }
+figure { margin: 3mm 0 5mm; break-inside: avoid; text-align: center; }
+figure img, figure svg { max-width: 100%; }
+figure svg { width: 100%; height: auto; }
+figcaption { font-size: 9pt; color: #55544f; text-align: left; margin-top: 2mm; line-height: 1.45; }
+figcaption b { color: #20201e; }
+.key { border: 1px solid #2a78d6; border-radius: 6px; background: #f2f7fd; padding: 3mm 4mm; margin: 3mm 0 4mm; break-inside: avoid; }
+.warn { border: 1px solid #eb6834; border-radius: 6px; background: #fdf3ee; padding: 3mm 4mm; margin: 3mm 0 4mm; break-inside: avoid; }
+.key p:last-child, .warn p:last-child { margin: 0; }
+.formula { background: #f7f6f2; border-radius: 6px; padding: 3mm 4mm; margin: 2mm 0 3mm; text-align: center; break-inside: avoid; }
+math { font-size: 11.5pt; }
+.formula math + math { margin-top: 5mm; }
+.formula .where { font-size: 9.3pt; color: #55544f; text-align: left; margin-top: 2mm; }
+.cover { min-height: 255mm; break-after: page; }
+.cover .sub { font-size: 12.5pt; color: #55544f; }
+.cover table { width: auto; margin-top: 6mm; }
+.cover td { padding: 3px 14px 3px 0; border: 0; }
+.cover figure { margin-top: 8mm; }
+.cover figure img { max-height: 105mm; }
+.toc { columns: 2; font-size: 10pt; }
+.refs { font-size: 9pt; line-height: 1.4; }
+.refs li { margin-bottom: 0; }
+.toc a { color: #20201e; text-decoration: none; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+<h1>How a piece of land in Manavgat gets a value</h1>
+<p class="sub">A GIS and machine learning system for land valuation, explained from the beginning: the data, the maps, the features, the five models we tested, how they behaved, and why we kept one of them.</p>
+<table>
+<tr><td>Course</td><td>CME434 Geographic Information Systems, Karabük University</td></tr>
+<tr><td>Supervisor</td><td>Dr. Öğr. Üyesi Sohaib K. M. Abujayyab</td></tr>
+<tr><td>Members</td><td>Rostel Ebele GENI NDOUDI (2210213601)<br>Benicha Divine MANTSANGA MOUNTSO (2210213528)</td></tr>
+<tr><td>Data</td><td>300 land listings, collected 29 November to 7 December 2026, frozen 8 December</td></tr>
+<tr><td>This document</td><td>11 December 2026</td></tr>
+</table>
+<figure><img src="figures/sentinel2_rgb_2026-11-08.png" alt="Satellite image of Manavgat">
+<figcaption><b>The study area from space.</b> Sentinel-2 true-colour image of 8 November 2026. The yellow line is the Manavgat district boundary; the Mediterranean Sea is at the bottom left; the mountains rise to the north.</figcaption></figure>
+<p style="font-size:9pt;color:#55544f">The values in this document and in the application are guidance only. They are not an official appraisal by a licensed valuation expert.</p>
+</div>
+
+<h2 style="margin-top:0">Contents, and how to read this</h2>
+<p>No knowledge of GIS or machine learning is assumed. Each technical word is explained where it first appears, and the main ones are collected in the glossary at the end. Boxes with a blue edge state a main point; boxes with an orange edge state a limit or a warning.</p>
+<ol class="toc">
+<li><a href="#s1">The problem and our goal</a></li>
+<li><a href="#s2">The whole system on one page</a></li>
+<li><a href="#s3">The GIS ideas you need</a></li>
+<li><a href="#s4">The data</a></li>
+<li><a href="#s5">Features: what the model knows about a parcel</a></li>
+<li><a href="#s6">Is price organised in space?</a></li>
+<li><a href="#s7">Machine learning from zero</a></li>
+<li><a href="#s8">The five models and their formulas</a></li>
+<li><a href="#s9">Testing honestly</a></li>
+<li><a href="#s10">How the models behaved</a></li>
+<li><a href="#s11">Why we kept LightGBM</a></li>
+<li><a href="#s12">What drives the price, and why night lights lead</a></li>
+<li><a href="#s13">The value map and the application</a></li>
+<li><a href="#s14">Limits, and what would improve them</a></li>
+<li><a href="#s15">Glossary and references</a></li>
+</ol>
+
+<h2 id="s1">1. The problem and our goal</h2>
+<p>Land has no price tag. Two plots a few kilometres apart in Manavgat can differ many times over, because one is near the sea and a town and the other is a field in the hills. In our listings the cheapest asking price is <b>84 TL per m²</b> and the dearest <b>68,756 TL per m²</b>, more than 800 times higher. The middle value (median) is 2,905 TL/m².</p>
+<p>A buyer usually has two ways to judge a price: ask an agent, who earns from the sale, or compare a few similar ads by eye. Neither shows <i>why</i> a place is expensive, and neither says anything about places where nothing is for sale. Licensed experts can value a parcel, but one at a time and for a fee.</p>
+<p>Valuing many properties at once from their characteristics is called <b>mass appraisal</b>. Its theory is the <b>hedonic price model</b> (Rosen, 1974): the price of a good is the combined price of its characteristics. For land, those characteristics are mostly about <b>location</b>. A Geographic Information System (<b>GIS</b>) is the tool that measures location; <b>machine learning</b> is the tool that learns how the measurements relate to price.</p>
+<div class="key"><p><b>Goal.</b> Estimate a fair asking price per m² for any point in Manavgat, say whether a given ad is cheap or expensive compared with similar land, show which characteristics drive the value, and show how it could change if the surroundings changed (a new park, road or zoning).</p></div>
+
+<h2 id="s2">2. The whole system on one page</h2>
+<figure>{{diagram:pipeline}}
+<figcaption><b>Scheme 1. From ads to a value map.</b> Orange: what we collected ourselves. Green: public geographic data. Blue: the modelling steps. Grey: what a user gets.</figcaption></figure>
+<p>Each step is a script in the project, so the chain from the listing files to the map can be rebuilt. The satellite catalogue (Google Earth Engine) is used only to download the layers; the finished application never contacts it.</p>
+
+<h2 id="s3">3. The GIS ideas you need</h2>
+<h3>Two kinds of map data</h3>
+<ul>
+<li><b>Vector data</b> stores shapes: a <i>point</i> (a bus stop), a <i>line</i> (a road, the coast) or a <i>polygon</i> (the district). It is used to measure exact distances.</li>
+<li><b>Raster data</b> stores a grid of square cells (pixels), each holding a number: height, brightness, greenness. The <i>resolution</i> is the size of one cell on the ground. A 10 m cell is about the size of a house; a 464 m cell covers a whole neighbourhood.</li>
+</ul>
+<h3>Coordinate systems</h3>
+<p>Positions arrive as latitude and longitude (WGS 84, code <b>EPSG:4326</b>), which are angles. A degree of longitude is not the same number of metres as a degree of latitude, so angles are poor for measuring distance. We reproject to <b>UTM zone 36N (EPSG:32636)</b>, a flat metric grid that covers Manavgat, where 1 unit is 1 metre.</p>
+<h3>Distances and buffers</h3>
+<p>For two points with UTM coordinates (x, y), the straight-line (Euclidean) distance is:</p>
+<div class="formula"><math display="block"><mrow><mi>d</mi><mo>=</mo><msqrt><mrow><msup><mrow><mo>(</mo><msub><mi>x</mi><mn>1</mn></msub><mo>−</mo><msub><mi>x</mi><mn>2</mn></msub><mo>)</mo></mrow><mn>2</mn></msup><mo>+</mo><msup><mrow><mo>(</mo><msub><mi>y</mi><mn>1</mn></msub><mo>−</mo><msub><mi>y</mi><mn>2</mn></msub><mo>)</mo></mrow><mn>2</mn></msup></mrow></msqrt></mrow></math></div>
+<p>A <b>buffer</b> is the area within a given radius of a point. Summarising the raster cells inside it is a <b>zonal statistic</b>. We use a radius of 250 m: wide enough that one odd pixel does not decide the value, narrow enough to describe the immediate surroundings. Night-light cells are larger than the buffer, so for them we take the cell under the point.</p>
+<figure>{{diagram:buffer}}
+<figcaption><b>Scheme 2. How a location becomes numbers.</b> The orange dot is the parcel. Left: raster cells within 250 m (blue) are averaged. Right: the shortest distance to each kind of vector feature is measured. Distances are straight lines, not travel distances along roads.</figcaption></figure>
+
+<h2 id="s4">4. The data</h2>
+<h3>4.1 The listings: where the prices come from</h3>
+<p>We read <b>"Satılık Arsa"</b> (land for sale) ads and typed them into our own entry form, one by one. The course brief forbids automatic collection (scraping), and the form never contacts the listing website. Each record holds the listing date, price, area, zoning (<i>imar</i>), floor area ratio (<i>emsal</i>), height limit (<i>gabari</i>), title deed type, who listed it, the neighbourhood and the map position. No seller names or phone numbers are kept.</p>
+<p>The quantity we want to estimate is the <b>unit price</b>:</p>
+<div class="formula"><math display="block"><mrow><mtext>unit price (TL/m²)</mtext><mo>=</mo><mfrac><mtext>asking price (TL)</mtext><mtext>parcel area (m²)</mtext></mfrac></mrow></math></div>
+<table>
+<thead><tr><th>Cleaning step</th><th class="n">Count</th><th>Reason</th></tr></thead>
+<tbody>
+<tr><td>Listings entered</td><td class="n">302</td><td></td></tr>
+<tr><td>Excluded</td><td class="n">2</td><td>one price included buildings; one plot had been posted by two agencies</td></tr>
+<tr><td><b>Usable listings</b></td><td class="n"><b>300</b></td><td>position recorded as exact for 166, approximate (the ad's map pin) for 134</td></tr>
+<tr><td>Left out of model training only</td><td class="n">8</td><td>shared-title shares under 150 m²: the price of a fraction of a bigger plot is not comparable</td></tr>
+<tr><td><b>Rows the models learn from</b></td><td class="n"><b>292</b></td><td></td></tr>
+</tbody></table>
+<p>The zoning mix is uneven: agricultural field 154, residential 60, orchard and garden 22, other 20, commercial with residential 11, commercial 9, villa 9, special use 6, tourism 4, olive grove 2, and one each of tourism with residential, mixed use and greenhouse. 103 of the 300 have a shared title deed (<i>hisseli</i>).</p>
+<figure><img src="figures/map_listings.png" alt="Map of listings by price" style="max-height:150mm">
+<figcaption><b>Figure 1. Where the listings are and what they ask.</b> Darker dots are dearer. The dear ones cluster near the coast; the northern mountains have very few listings.</figcaption></figure>
+
+<h3>4.2 Why we work with the logarithm of the price</h3>
+<p>Most listings are cheap and a few are extremely dear (Figure 2a). A model trained on such numbers would spend nearly all its effort on the few giants. The <b>natural logarithm</b>, written ln, turns multiplication into addition: going from 1,000 to 2,000 TL/m² is the same step as going from 10,000 to 20,000. On that scale the prices form a roughly symmetric hill (Figure 2b), and being wrong by the same factor counts the same for cheap and dear land.</p>
+<div class="formula"><math display="block"><mrow><mi>y</mi><mo>=</mo><mi>ln</mi><mo>(</mo><mtext>unit price</mtext><mo>)</mo><mspace width="2em"/><mtext>and back:</mtext><mspace width="0.6em"/><mtext>unit price</mtext><mo>=</mo><msup><mi>e</mi><mi>y</mi></msup></mrow></math></div>
+<figure><img src="figures/price_hist.png" alt="Price histograms">
+<figcaption><b>Figure 2. Asking prices of the 300 listings.</b> Skewness measures lopsidedness (0 is symmetric): on the 292 training rows it is 3.06 for the price and 0.22 for its logarithm.</figcaption></figure>
+
+<h3>4.3 The public geographic data</h3>
+<table>
+<thead><tr><th>Source</th><th>What it is</th><th>Resolution</th><th>Date</th><th>Why we use it</th></tr></thead>
+<tbody>
+<tr><td><b>OpenStreetMap</b></td><td>volunteer-made world map: roads, stops, schools, hospitals, parks, coast, rivers, hotels</td><td>vector</td><td>downloaded 28 Nov 2026</td><td>free, covers the whole district, exact distances</td></tr>
+<tr><td><b>Sentinel-2</b> (ESA)</td><td>optical satellite: sunlight reflected in several colour bands</td><td>20 m</td><td>May–Nov 2026</td><td>describes vegetation, water, soil, buildings</td></tr>
+<tr><td><b>Sentinel-1</b> (ESA)</td><td>radar satellite: echo of its own microwave signal, day or night, through cloud</td><td>20 m</td><td>May–Oct 2026</td><td>surface roughness and structure</td></tr>
+<tr><td><b>VIIRS night lights</b> (NOAA)</td><td>light leaving the ground at night</td><td>464 m</td><td>2025</td><td>a direct sign of human activity</td></tr>
+<tr><td><b>NASADEM</b> (NASA)</td><td>digital elevation model: ground height</td><td>30 m</td><td>2000</td><td>height, slope, direction of slope</td></tr>
+<tr><td><b>GHSL</b> (European JRC)</td><td>share of ground covered by buildings</td><td>100 m</td><td>2000, 2020</td><td>urban level and recent growth</td></tr>
+<tr><td><b>WorldCover</b> (ESA)</td><td>land cover class of every cell</td><td>10 m</td><td>2021</td><td>what the ground is used for</td></tr>
+</tbody></table>
+<h3>4.4 Problems we met in the data, and what we did</h3>
+<ul>
+<li><b>Terrain position (TPI)</b> came out empty from Earth Engine. We recomputed it ourselves from the elevation raster.</li>
+<li><b>EVI</b> produced impossible values (around ±200) over dark water. Index pixels outside −1 to 1 are treated as no data.</li>
+<li><b>NDMI</b> was first computed wrongly; the formula was corrected and the layer downloaded again.</li>
+<li><b>Neighbourhood boundaries:</b> OpenStreetMap has only 5 mahalle outlines in the district, so the areas are approximated with <b>Thiessen polygons</b> (each location goes to its nearest of 137 mahalle and village points). They are used only to summarise the price index, never to train the model.</li>
+<li><b>Village-centre positions</b> are not a parcel location, so a listing with only that is left out until it gets a parcel pin.</li>
+<li><b>Sale prices</b> are not public, so we use asking prices (see section 14).</li>
+</ul>
+
+<h2 id="s5">5. Features: what the model knows about a parcel</h2>
+<p>A <b>feature</b> is one measurable fact about a parcel, for example "metres to the nearest bus stop = 94". The list of all features of one parcel is its <b>feature vector</b>. The price we are trying to estimate is the <b>label</b> (or target). The model never sees the neighbourhood name or the coordinates: it only sees what a place is like, which is why it can value places where nothing is for sale.</p>
+<h3>5.1 How the features were chosen</h3>
+<p>The brief asks for at least 15 documented features. We chose candidates by two questions: could a buyer care about it (the hedonic idea), and can it be measured the same way across the district from free data? That gave <b>40 features</b>: 8 from the ad, 9 distances and 23 raster measurements. We did not delete features after seeing test scores, because picking features to please the test makes the score look better than it is (section 12.3 shows what removing groups does). The eight ad details are known for a listing; for an empty point of the map the application assumes a typical parcel, which the user can change.</p>
+<h3>5.2 The spectral indices</h3>
+<p>A satellite measures how much light each surface reflects in several bands: Blue, Green, Red, Near Infrared (NIR) and Short-Wave Infrared (SWIR). Plants, water, soil and concrete reflect these differently. An <b>index</b> combines bands so that one kind of surface stands out. Several have the form of a <b>normalised difference</b>, which for reflectance values lies between −1 and 1:</p>
+<div class="formula">
+<math display="block"><mrow><mi>NDVI</mi><mo>=</mo><mfrac><mrow><mi>NIR</mi><mo>−</mo><mi>Red</mi></mrow><mrow><mi>NIR</mi><mo>+</mo><mi>Red</mi></mrow></mfrac><mspace width="2em"/><mi>NDBI</mi><mo>=</mo><mfrac><mrow><mi>SWIR1</mi><mo>−</mo><mi>NIR</mi></mrow><mrow><mi>SWIR1</mi><mo>+</mo><mi>NIR</mi></mrow></mfrac><mspace width="2em"/><mi>MNDWI</mi><mo>=</mo><mfrac><mrow><mi>Green</mi><mo>−</mo><mi>SWIR1</mi></mrow><mrow><mi>Green</mi><mo>+</mo><mi>SWIR1</mi></mrow></mfrac></mrow></math>
+<math display="block"><mrow><mi>NDMI</mi><mo>=</mo><mfrac><mrow><mi>NIR</mi><mo>−</mo><mi>SWIR1</mi></mrow><mrow><mi>NIR</mi><mo>+</mo><mi>SWIR1</mi></mrow></mfrac><mspace width="2em"/><mi>SAVI</mi><mo>=</mo><mfrac><mrow><mn>1.5</mn><mo>(</mo><mi>NIR</mi><mo>−</mo><mi>Red</mi><mo>)</mo></mrow><mrow><mi>NIR</mi><mo>+</mo><mi>Red</mi><mo>+</mo><mn>0.5</mn></mrow></mfrac></mrow></math>
+<math display="block"><mrow><mi>EVI</mi><mo>=</mo><mfrac><mrow><mn>2.5</mn><mo>(</mo><mi>NIR</mi><mo>−</mo><mi>Red</mi><mo>)</mo></mrow><mrow><mi>NIR</mi><mo>+</mo><mn>6</mn><mi>Red</mi><mo>−</mo><mn>7.5</mn><mi>Blue</mi><mo>+</mo><mn>1</mn></mrow></mfrac><mspace width="2em"/><mi>BSI</mi><mo>=</mo><mfrac><mrow><mo>(</mo><mi>SWIR1</mi><mo>+</mo><mi>Red</mi><mo>)</mo><mo>−</mo><mo>(</mo><mi>NIR</mi><mo>+</mo><mi>Blue</mi><mo>)</mo></mrow><mrow><mo>(</mo><mi>SWIR1</mi><mo>+</mo><mi>Red</mi><mo>)</mo><mo>+</mo><mo>(</mo><mi>NIR</mi><mo>+</mo><mi>Blue</mi><mo>)</mo></mrow></mfrac></mrow></math>
+</div>
+<p>Terrain features come from the elevation raster. <b>Slope</b> is the steepness in degrees. <b>Aspect</b> is the compass direction a slope faces; because 359° and 1° are almost the same direction, we split it into <i>northness</i> = cos(aspect) and <i>eastness</i> = sin(aspect). The <b>Topographic Position Index</b> is a cell's height minus the mean height within 300 m: positive on a ridge, negative in a valley.</p>
+<figure><img src="figures/map_layers.png" alt="Four raster layers" style="max-height:200mm">
+<figcaption><b>Figure 3. Four of the layers over the district.</b> (a) lights concentrate in the town and along the coast; (b) the land climbs northwards; (c) distance to the sea; (d) most of the district is green, so greenness separates places less than light or height do.</figcaption></figure>
+<h3>5.3 All 40 features</h3>
+<p><b>ρ (rho)</b> is the Spearman rank correlation with price over the 292 training rows: +1 means price always rises when the feature rises, −1 that it always falls, 0 no steady link. <b>Mean |SHAP|</b> is how strongly the final model uses the feature (explained in section 12).</p>
+{{table:features}}
+<div class="warn"><p><b>Two features are mostly empty.</b> Sellers rarely state emsal and gabari: emsal is missing for 255 of the 292 training rows and gabari for 269. A missing value is filled with the median of the known ones, so the model could learn almost nothing from them. Their SHAP values are near zero, and raising emsal from 0.4 to 2.0 moves the estimate by about 1 % or less. That is a gap in our data, not evidence that building rights do not matter.</p></div>
+
+<h2 id="s6">6. Is price organised in space?</h2>
+<p>Tobler's first law of geography: "everything is related to everything else, but near things are more related than distant things" (1970). Before modelling we check that this holds for our prices. If it did not, location features would have little to work with.</p>
+<h3>6.1 Global Moran's I</h3>
+<p>Moran's I compares each value with the values of its neighbours, here the <b>8 nearest listings</b>, each with weight 1/8:</p>
+<div class="formula"><math display="block"><mrow><mi>I</mi><mo>=</mo><mfrac><mi>n</mi><mrow><msub><mo>∑</mo><mi>i</mi></msub><msub><mo>∑</mo><mi>j</mi></msub><msub><mi>w</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></mrow></mfrac><mo>·</mo><mfrac><mrow><msub><mo>∑</mo><mi>i</mi></msub><msub><mo>∑</mo><mi>j</mi></msub><msub><mi>w</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>(</mo><msub><mi>z</mi><mi>i</mi></msub><mo>−</mo><mover><mi>z</mi><mo>¯</mo></mover><mo>)</mo><mo>(</mo><msub><mi>z</mi><mi>j</mi></msub><mo>−</mo><mover><mi>z</mi><mo>¯</mo></mover><mo>)</mo></mrow><mrow><msub><mo>∑</mo><mi>i</mi></msub><msup><mrow><mo>(</mo><msub><mi>z</mi><mi>i</mi></msub><mo>−</mo><mover><mi>z</mi><mo>¯</mo></mover><mo>)</mo></mrow><mn>2</mn></msup></mrow></mfrac></mrow></math>
+<div class="where">n = number of listings (300); z = ln(unit price) of a listing; w<sub>ij</sub> = 1/8 if listing j is one of the 8 nearest to listing i, otherwise 0.</div></div>
+<p>I well above 0 means similar values sit together; near the value expected by chance (here −0.003) means no pattern; clearly negative means a chessboard. We got <b>I = 0.607</b>. We reshuffled the prices over the same positions 999 times and no reshuffle reached it (pseudo p = 0.001, z = 22.8). Prices are strongly clustered.</p>
+<figure><img src="figures/moran.png" alt="Moran scatter plot" style="max-height:80mm">
+<figcaption><b>Figure 4. Moran scatter plot.</b> Each dot is a listing: its own price (horizontal) against the average of its 8 neighbours (vertical), both in standard units. The slope of the orange line equals Moran's I.</figcaption></figure>
+<h3>6.2 Where the clusters are: LISA</h3>
+<p>Global I says <i>whether</i> there is clustering. <b>LISA</b> (Local Indicators of Spatial Association, the local form of Moran's I; Anselin, 1995) says <i>where</i>, giving each listing one label when it is statistically significant (p &lt; 0.05): <b>High-High</b> (dear among dear, a hot spot), <b>Low-Low</b> (cheap among cheap, a cold spot), <b>High-Low</b> or <b>Low-High</b> (an outlier among unlike neighbours).</p>
+<figure><img src="figures/lisa_clusters.png" alt="LISA cluster map" style="max-height:145mm">
+<figcaption><b>Figure 5. LISA cluster map.</b> The High-High listings (red) lie near the coast and the Low-Low listings (blue) mostly inland.</figcaption></figure>
+
+<h2 id="s7">7. Machine learning from zero</h2>
+<h3>7.1 Supervised regression</h3>
+<p><b>Machine learning</b> means finding rules from examples instead of writing them by hand. It is <b>supervised</b> when each example comes with the right answer, and it is <b>regression</b> when the answer is a number (a price) and not a category (such as yes or no).</p>
+<figure>{{diagram:supervised}}
+<figcaption><b>Scheme 3. Training and prediction.</b> The hat on ŷ means "estimated". The model sees prices only while training.</figcaption></figure>
+<h3>7.2 Preparing the columns</h3>
+<ul>
+<li><b>Missing numbers</b> are replaced by the median of that column (<i>median imputation</i>).</li>
+<li><b>Categories</b> such as zoning are turned into 0/1 columns, one per category (<i>one-hot encoding</i>). Categories with fewer than 3 examples are pooled in one "infrequent" column.</li>
+<li><b>Scaling</b> to mean 0 and standard deviation 1 is applied for models that need it (the linear ones, nearest neighbours, support vectors). Trees do not need it.</li>
+</ul>
+<h3>7.3 The decision tree, the building block</h3>
+<p>A <b>decision tree</b> asks a chain of yes/no questions and ends in a <b>leaf</b> holding an estimate. At each step the computer searches over features and thresholds, and keeps the question that makes the two resulting groups most alike inside, measured by the squared error:</p>
+<div class="formula"><math display="block"><mrow><mtext>choose the split that minimises</mtext><mspace width="0.8em"/><munder><mo>∑</mo><mrow><mi>i</mi><mo>∈</mo><mtext>left</mtext></mrow></munder><msup><mrow><mo>(</mo><msub><mi>y</mi><mi>i</mi></msub><mo>−</mo><msub><mover><mi>y</mi><mo>¯</mo></mover><mtext>left</mtext></msub><mo>)</mo></mrow><mn>2</mn></msup><mo>+</mo><munder><mo>∑</mo><mrow><mi>i</mi><mo>∈</mo><mtext>right</mtext></mrow></munder><msup><mrow><mo>(</mo><msub><mi>y</mi><mi>i</mi></msub><mo>−</mo><msub><mover><mi>y</mi><mo>¯</mo></mover><mtext>right</mtext></msub><mo>)</mo></mrow><mn>2</mn></msup></mrow></math></div>
+<figure>{{diagram:tree}}
+<figcaption><b>Scheme 4. A real, deliberately tiny tree</b> grown on our 292 rows with two levels of questions, for illustration only (it is not one of the 750 trees of the final model). The first question it chose is about night lights. Leaf values are geometric means, that is e raised to the mean of ln(price).</figcaption></figure>
+<p>One tree is easy to read but fragile: grown deep, it memorises the examples (<b>overfitting</b>) and fails on new places; kept shallow, it is too crude (<b>underfitting</b>). This tension is the <b>bias–variance trade-off</b>. The answer is to combine many trees, called an <b>ensemble</b>.</p>
+<figure>{{diagram:bagging_boosting}}
+<figcaption><b>Scheme 5. The two ways of combining trees.</b> Bagging reduces the instability of single trees by averaging many different ones. Boosting reduces the error step by step with many small ones.</figcaption></figure>
+
+<h2 id="s8">8. The five models and their formulas</h2>
+<p>The brief asks for at least three machine learning models. We tuned the three tree ensembles and Ridge, and compared them with a baseline; the last two show whether the ensembles are worth their complexity.</p>
+<h3>8.1 Baseline: always answer the average</h3>
+<div class="formula"><math display="block"><mrow><mover><mi>y</mi><mo>^</mo></mover><mo>=</mo><mfrac><mn>1</mn><mi>n</mi></mfrac><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover><msub><mi>y</mi><mi>i</mi></msub></mrow></math></div>
+<p>It ignores all features. A model that cannot beat it has learned nothing.</p>
+<h3>8.2 Ridge regression: a weighted sum</h3>
+<p>Each feature x<sub>j</sub> gets a weight β<sub>j</sub>. Ridge chooses the weights that keep the errors small while also keeping the weights small (<b>regularisation</b>), which stops overlapping features from producing wild weights.</p>
+<div class="formula"><math display="block"><mrow><mover><mi>y</mi><mo>^</mo></mover><mo>=</mo><msub><mi>β</mi><mn>0</mn></msub><mo>+</mo><munder><mo>∑</mo><mi>j</mi></munder><msub><mi>β</mi><mi>j</mi></msub><msub><mi>x</mi><mi>j</mi></msub><mspace width="2em"/><mtext>with weights minimising</mtext><mspace width="0.6em"/><munder><mo>∑</mo><mi>i</mi></munder><msup><mrow><mo>(</mo><msub><mi>y</mi><mi>i</mi></msub><mo>−</mo><msub><mover><mi>y</mi><mo>^</mo></mover><mi>i</mi></msub><mo>)</mo></mrow><mn>2</mn></msup><mo>+</mo><mi>α</mi><munder><mo>∑</mo><mi>j</mi></munder><msubsup><mi>β</mi><mi>j</mi><mn>2</mn></msubsup></mrow></math>
+<div class="where">α sets how strongly large weights are punished.</div></div>
+<h3>8.3 Random Forest: many independent trees</h3>
+<div class="formula"><math display="block"><mrow><mover><mi>y</mi><mo>^</mo></mover><mo>=</mo><mfrac><mn>1</mn><mi>B</mi></mfrac><munderover><mo>∑</mo><mrow><mi>b</mi><mo>=</mo><mn>1</mn></mrow><mi>B</mi></munderover><msub><mi>T</mi><mi>b</mi></msub><mo>(</mo><mi>x</mi><mo>)</mo></mrow></math>
+<div class="where">T<sub>b</sub> = tree number b, grown on a random re-sample of the rows, looking at a random part of the features at each split; B = 500.</div></div>
+<h3>8.4 Gradient boosting: XGBoost and LightGBM</h3>
+<p>Boosting starts from the average and adds one small tree at a time. Each new tree is fitted to what the current model still gets wrong, the <b>residual</b>:</p>
+<div class="formula"><math display="block"><mrow><msub><mi>F</mi><mn>0</mn></msub><mo>=</mo><mover><mi>y</mi><mo>¯</mo></mover><mspace width="2em"/><msub><mi>r</mi><mi>i</mi></msub><mo>=</mo><msub><mi>y</mi><mi>i</mi></msub><mo>−</mo><msub><mi>F</mi><mrow><mi>m</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>(</mo><msub><mi>x</mi><mi>i</mi></msub><mo>)</mo><mspace width="2em"/><msub><mi>F</mi><mi>m</mi></msub><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo><msub><mi>F</mi><mrow><mi>m</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>(</mo><mi>x</mi><mo>)</mo><mo>+</mo><mi>η</mi><mo>·</mo><msub><mi>h</mi><mi>m</mi></msub><mo>(</mo><mi>x</mi><mo>)</mo></mrow></math>
+<div class="where">h<sub>m</sub> = the m-th tree, fitted to the residuals r; η (eta) = the learning rate, which shrinks each step so that no single tree dominates.</div></div>
+<p>Both libraries can add a penalty λ on the leaf values. For squared error, the value of a leaf is then the sum of its residuals divided by (number of rows in the leaf + λ). Their main difference is how a tree grows:</p>
+<figure>{{diagram:growth}}
+<figcaption><b>Scheme 6. Tree growth.</b> Blue circles are questions, orange circles are leaves.</figcaption></figure>
+<p>LightGBM also sorts feature values into bins before searching for splits, which makes it fast; with 292 rows speed hardly matters.</p>
+<h3>8.5 Settings of the final LightGBM model</h3>
+<p>A <b>hyper-parameter</b> is a setting chosen before training (here by search), not learned from the rows.</p>
+<table>
+<thead><tr><th>Setting</th><th class="n">Value</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>n_estimators</code></td><td class="n">750</td><td>number of trees added</td></tr>
+<tr><td><code>learning_rate</code></td><td class="n">0.012</td><td>each tree contributes only about 1 % of what it suggests: many small, careful steps</td></tr>
+<tr><td><code>num_leaves</code></td><td class="n">31</td><td>most leaves a tree may have</td></tr>
+<tr><td><code>min_child_samples</code></td><td class="n">8</td><td>fewest listings allowed in a leaf</td></tr>
+<tr><td><code>colsample_bytree</code></td><td class="n">0.50</td><td>each tree sees half of the columns</td></tr>
+<tr><td><code>subsample</code></td><td class="n">0.75</td><td>each tree sees three quarters of the rows</td></tr>
+<tr><td><code>reg_lambda</code></td><td class="n">1.98</td><td>strength of the penalty on leaf values</td></tr>
+</tbody></table>
+<h3>8.6 The model at work on two places</h3>
+<p>The figure below follows the estimate for the same typical parcel (1,095 m², agricultural field, separate title, emsal 0.4, gabari 9.5 m, listed by an agency) placed at two spots. Both start from the same value, 2,935 TL/m², and each added tree moves them apart.</p>
+<figure><img src="figures/staged.png" alt="Prediction after each tree">
+<figcaption><b>Figure 6. Boosting in action.</b> After 1 tree the two places are barely different; after about 500 trees the values change little. A farm field in the town centre is not a realistic sale; it is used here only to show the mechanics.</figcaption></figure>
+
+<h2 id="s9">9. Testing honestly</h2>
+<h3>9.1 Why a model must be tested on places it has not seen</h3>
+<p>A model can repeat the prices it was given. The useful question is how well it estimates <i>new</i> parcels. <b>Cross-validation</b> answers it: split the rows into 5 groups (<b>folds</b>), train on 4, predict the 5th, and rotate until every row has been predicted once by a model that never saw it. These are called <b>out-of-fold</b> predictions.</p>
+<h3>9.2 Spatial blocks</h3>
+<p>With random folds, a test listing often has its next-door neighbour in training, and the model looks better than it is (Roberts et al., 2017). This is a form of <b>data leakage</b>. We cut the district into <b>2 km squares</b>; whole squares go into one fold. 144 squares hold training listings.</p>
+<figure><img src="figures/map_blocks.png" alt="Spatial folds" style="max-height:140mm">
+<figcaption><b>Figure 7. The spatial folds.</b> Each colour is one fold. When a colour is tested, its squares are hidden from training.</figcaption></figure>
+<h3>9.3 Tuning without cheating: nested cross-validation</h3>
+<p>If the settings were chosen by looking at the test folds, the test would no longer be a test. So the search for settings happens inside the training part only.</p>
+<figure>{{diagram:nested_cv}}
+<figcaption><b>Scheme 7. Nested spatial cross-validation.</b> The orange test part is never used to choose a setting.</figcaption></figure>
+<h3>9.4 The scores, and how to read them</h3>
+<div class="formula">
+<math display="block"><mrow><msup><mi>R</mi><mn>2</mn></msup><mo>=</mo><mn>1</mn><mo>−</mo><mfrac><mrow><mo>∑</mo><msup><mrow><mo>(</mo><msub><mi>p</mi><mi>i</mi></msub><mo>−</mo><msub><mover><mi>p</mi><mo>^</mo></mover><mi>i</mi></msub><mo>)</mo></mrow><mn>2</mn></msup></mrow><mrow><mo>∑</mo><msup><mrow><mo>(</mo><msub><mi>p</mi><mi>i</mi></msub><mo>−</mo><mover><mi>p</mi><mo>¯</mo></mover><mo>)</mo></mrow><mn>2</mn></msup></mrow></mfrac><mspace width="2em"/><mi>RMSE</mi><mo>=</mo><msqrt><mrow><mfrac><mn>1</mn><mi>n</mi></mfrac><mo>∑</mo><msup><mrow><mo>(</mo><msub><mi>p</mi><mi>i</mi></msub><mo>−</mo><msub><mover><mi>p</mi><mo>^</mo></mover><mi>i</mi></msub><mo>)</mo></mrow><mn>2</mn></msup></mrow></msqrt></mrow></math>
+<math display="block"><mrow><mi>MAE</mi><mo>=</mo><mfrac><mn>1</mn><mi>n</mi></mfrac><mo>∑</mo><mo>|</mo><msub><mi>p</mi><mi>i</mi></msub><mo>−</mo><msub><mover><mi>p</mi><mo>^</mo></mover><mi>i</mi></msub><mo>|</mo><mspace width="2em"/><mi>MAPE</mi><mo>=</mo><mfrac><mn>100</mn><mi>n</mi></mfrac><mo>∑</mo><mfrac><mrow><mo>|</mo><msub><mi>p</mi><mi>i</mi></msub><mo>−</mo><msub><mover><mi>p</mi><mo>^</mo></mover><mi>i</mi></msub><mo>|</mo></mrow><msub><mi>p</mi><mi>i</mi></msub></mfrac></mrow></math>
+<div class="where">p = asking price per m²; p̂ = the model's estimate; p̄ = the average price; n = number of listings.</div></div>
+<table>
+<thead><tr><th>Score</th><th>Plain meaning</th></tr></thead>
+<tbody>
+<tr><td><b>R²</b></td><td>share of the price differences the model explains: 1 is perfect, 0 is no better than the average, below 0 is worse than the average</td></tr>
+<tr><td><b>RMSE</b></td><td>typical error in TL/m², with big misses counted much more (they are squared)</td></tr>
+<tr><td><b>MAE</b></td><td>average size of the error in TL/m²</td></tr>
+<tr><td><b>MAPE</b></td><td>average error as a percentage of the true price</td></tr>
+<tr><td><b>R² (log)</b></td><td>R² computed on ln(price), so cheap and dear land weigh alike</td></tr>
+</tbody></table>
+
+<h2 id="s10">10. How the models behaved</h2>
+<h3>10.1 The main comparison</h3>
+<table>
+<thead><tr><th>Model (tuned)</th><th class="n">R²</th><th class="n">RMSE TL/m²</th><th class="n">MAE TL/m²</th><th class="n">MAPE %</th><th class="n">R² (log)</th></tr></thead>
+<tbody>
+<tr class="pick"><td><b>LightGBM (kept)</b></td><td class="n">0.671</td><td class="n">6,266</td><td class="n">2,893</td><td class="n">54.7</td><td class="n">0.783</td></tr>
+<tr><td>Random Forest</td><td class="n">0.646</td><td class="n">6,503</td><td class="n">3,054</td><td class="n">54.2</td><td class="n">0.778</td></tr>
+<tr><td>XGBoost</td><td class="n">0.618</td><td class="n">6,758</td><td class="n">3,010</td><td class="n">54.3</td><td class="n">0.777</td></tr>
+<tr><td>Baseline (mean)</td><td class="n">−0.136</td><td class="n">11,652</td><td class="n">5,722</td><td class="n">167.2</td><td class="n">−0.012</td></tr>
+<tr><td>Ridge regression</td><td class="n">−0.529</td><td class="n">13,516</td><td class="n">4,002</td><td class="n">53.3</td><td class="n">0.745</td></tr>
+</tbody></table>
+<figure><img src="figures/compare.png" alt="Model comparison bars">
+<figcaption><b>Figure 8. Three scores of the five tuned models</b>, all from out-of-fold predictions.</figcaption></figure>
+<figure><img src="figures/obs_pred.png" alt="Observed against predicted">
+<figcaption><b>Figure 9. Asking price against estimate, every training listing, both axes logarithmic.</b> Dots on the black line are exact. The baseline is a flat row because it answers almost the same thing every time.</figcaption></figure>
+<h3>10.2 What each behaviour tells us</h3>
+<p><b>The baseline</b> scores below zero. It answers with the average of ln(price), which is a price of about 2,900 TL/m², far under the dear coastal plots that dominate the squared error.</p>
+<p><b>Ridge is the surprise.</b> On the log scale it is respectable (0.745), but in TL/m² it is the worst. A linear model adds up its effects with no ceiling, and adding on the log scale multiplies the money. For a few places unlike those in its training folds it extrapolated wildly: its worst miss is <b>165,353 TL/m²</b>, more than twice the dearest listing. Its five worst listings carry 83 % of all its squared error, and in one fold its R² is −18.9.</p>
+<p><b>Trees are far less prone to this.</b> A tree's answer is built from averages of prices it has seen, so it stays near sensible limits. All three tree ensembles beat the linear model clearly in TL/m².</p>
+<h3>10.3 Fold by fold</h3>
+<figure><img src="figures/per_fold.png" alt="R2 by fold">
+<figcaption><b>Figure 10. R² of the three tree models on each held-out fold.</b> LightGBM is ahead in four folds and behind in fold 4. The scores move more from fold to fold (about 0.53 to 0.82) than the three averages differ from each other.</figcaption></figure>
+<h3>10.4 A shared habit: pulling towards the middle</h3>
+<figure><img src="figures/bands.png" alt="Error by price quarter">
+<figcaption><b>Figure 11. LightGBM's errors by price level.</b> (a) The cheapest quarter is estimated too high (by about 57 %, geometric mean) and the dearest too low (by about 28 %). (b) The median size of the error in each quarter; over all listings it is 35 %.</figcaption></figure>
+<p>Much of this is <b>regression to the mean</b>: with limited information a model hedges towards ordinary values. (Sorting by the asking price, as the figure does, also shows ads that are simply priced unusually low or high.) For a user it means that very cheap land tends to be labelled "underpriced" and very dear land "overpriced" partly because the model pulls towards the middle.</p>
+<h3>10.5 Would more data help?</h3>
+<figure><img src="figures/learning_curve.png" alt="Learning curve">
+<figcaption><b>Figure 12. Learning curve</b> (LightGBM, settings fixed). Training on random subsets of each training fold and testing on the same held-out blocks. Both lines are still rising at about 234 rows.</figcaption></figure>
+<p>R² in TL/m² climbs from 0.41 with about 47 training listings to 0.67 with about 234. More listings would very likely help; our data limit accuracy more than the choice between tree algorithms does.</p>
+<h3>10.6 Random folds against spatial folds</h3>
+<table>
+<thead><tr><th>LightGBM, same settings</th><th class="n">R² TL/m²</th><th class="n">R² log</th></tr></thead>
+<tbody><tr><td>Random folds</td><td class="n">0.669</td><td class="n">0.813</td></tr><tr><td>Spatial 2 km blocks</td><td class="n">0.664</td><td class="n">0.795</td></tr></tbody></table>
+<p>Random folds look slightly better, as expected, but the gap is small here: 2 km blocks are small compared with the district, so a test listing can still have neighbours just across a block edge. Our scores describe valuing a place <i>among</i> existing listings, not a large area with none. (These rows use the final settings held fixed, which is why the spatial value is 0.664 and not the 0.671 of the nested run.)</p>
+<h3>10.7 A wider first screening</h3>
+<p>We also ran 15 methods with default (or near-default) settings on the same spatial folds:</p>
+<table>
+<thead><tr><th>Model</th><th class="n">R²</th><th class="n">RMSE</th><th>Model</th><th class="n">R²</th><th class="n">RMSE</th></tr></thead>
+<tbody>
+<tr><td>Gradient Boosting</td><td class="n">0.693</td><td class="n">6,053</td><td>Decision tree (single)</td><td class="n">0.395</td><td class="n">8,502</td></tr>
+<tr><td>XGBoost</td><td class="n">0.670</td><td class="n">6,281</td><td>Support vector regression</td><td class="n">0.333</td><td class="n">8,924</td></tr>
+<tr><td>Extra Trees</td><td class="n">0.667</td><td class="n">6,308</td><td>Baseline (mean)</td><td class="n">−0.136</td><td class="n">11,652</td></tr>
+<tr><td>Random Forest</td><td class="n">0.653</td><td class="n">6,437</td><td>ElasticNet</td><td class="n">−0.518</td><td class="n">13,465</td></tr>
+<tr><td>LightGBM</td><td class="n">0.621</td><td class="n">6,731</td><td>Lasso</td><td class="n">−0.632</td><td class="n">13,963</td></tr>
+<tr><td>Hist Gradient Boosting</td><td class="n">0.615</td><td class="n">6,784</td><td>Ridge</td><td class="n">−1.920</td><td class="n">18,677</td></tr>
+<tr><td>AdaBoost</td><td class="n">0.590</td><td class="n">7,002</td><td>Linear regression</td><td class="n">−2.723</td><td class="n">21,088</td></tr>
+<tr><td>K-nearest neighbours</td><td class="n">0.478</td><td class="n">7,899</td><td></td><td></td><td></td></tr>
+</tbody></table>
+<p>Three lessons. A single tree (0.395) is far behind the tree ensembles. The linear methods are the worst in TL/m². Tuning matters: LightGBM rose from 0.621 to 0.671, and Ridge from −1.920 to −0.529. (The default XGBoost scores higher here than the tuned one: tuning inside small folds does not always pay.)</p>
+
+<h2 id="s11">11. Why we kept LightGBM</h2>
+<p>The rule, written into the training script, is: <b>among the tuned models, take the highest R² in TL/m² under nested spatial cross-validation.</b></p>
+<table>
+<thead><tr><th>Question</th><th>LightGBM</th><th>Random Forest</th><th>XGBoost</th></tr></thead>
+<tbody>
+<tr><td>R² (higher is better)</td><td><b>0.671</b></td><td>0.646</td><td>0.618</td></tr>
+<tr><td>RMSE, TL/m² (lower)</td><td><b>6,266</b></td><td>6,503</td><td>6,758</td></tr>
+<tr><td>MAE, TL/m² (lower)</td><td><b>2,893</b></td><td>3,054</td><td>3,010</td></tr>
+<tr><td>MAPE, % (lower)</td><td>54.7</td><td><b>54.2</b></td><td>54.3</td></tr>
+<tr><td>Folds won (of 5)</td><td><b>4</b></td><td>0</td><td>1</td></tr>
+</tbody></table>
+<h3>How sure are we?</h3>
+<p>To see how much the ranking depends on which listings happened to be collected, we redrew the 144 blocks at random, with repetition, 4,000 times (a <b>block bootstrap</b>) and compared the out-of-fold errors each time.</p>
+<table>
+<thead><tr><th>Compared with LightGBM</th><th class="n">Extra RMSE</th><th class="n">95 % interval</th><th class="n">LightGBM better in</th></tr></thead>
+<tbody>
+<tr><td>Random Forest</td><td class="n">+237</td><td class="n">−230 to +681</td><td class="n">83 % of draws</td></tr>
+<tr><td>XGBoost</td><td class="n">+492</td><td class="n">−32 to +1,011</td><td class="n">97 % of draws</td></tr>
+</tbody></table>
+<div class="warn"><p><b>The honest statement:</b> LightGBM scored best and we use it, but with 292 rows its lead over Random Forest is not statistically clear (the interval includes zero), and over XGBoost it is borderline. In the untuned screening, plain gradient boosting even scored higher (0.693); it was not tuned or nested, so it is not a fair match, and we did not switch on the strength of it. The firm conclusion is about the <i>family</i>: tree ensembles work for this problem, and linear models do not in money terms.</p></div>
+
+<h2 id="s12">12. What drives the price, and why night lights lead</h2>
+<h3>12.1 SHAP: splitting an estimate into contributions</h3>
+<p>A boosted model is too large to read. <b>SHAP</b> (SHapley Additive exPlanations; Lundberg and Lee, 2017) borrows an idea from game theory: share the result of a team effort fairly among the players. Here the players are features. A feature's SHAP value φ is its average effect over all the orders in which features could be added:</p>
+<div class="formula"><math display="block"><mrow><msub><mi>φ</mi><mi>j</mi></msub><mo>=</mo><munder><mo>∑</mo><mrow><mi>S</mi><mo>⊆</mo><mi>F</mi><mo>∖</mo><mo>{</mo><mi>j</mi><mo>}</mo></mrow></munder><mfrac><mrow><mo>|</mo><mi>S</mi><mo>|</mo><mo>!</mo><mo>(</mo><mo>|</mo><mi>F</mi><mo>|</mo><mo>−</mo><mo>|</mo><mi>S</mi><mo>|</mo><mo>−</mo><mn>1</mn><mo>)</mo><mo>!</mo></mrow><mrow><mo>|</mo><mi>F</mi><mo>|</mo><mo>!</mo></mrow></mfrac><mrow><mo>[</mo><mi>f</mi><mo>(</mo><mi>S</mi><mo>∪</mo><mo>{</mo><mi>j</mi><mo>}</mo><mo>)</mo><mo>−</mo><mi>f</mi><mo>(</mo><mi>S</mi><mo>)</mo><mo>]</mo></mrow><mspace width="1.5em"/><mover><mi>y</mi><mo>^</mo></mover><mo>=</mo><msub><mi>φ</mi><mn>0</mn></msub><mo>+</mo><munder><mo>∑</mo><mi>j</mi></munder><msub><mi>φ</mi><mi>j</mi></msub></mrow></math>
+<div class="where">F = all features; S = a group of features not containing j; f(S) = the model's expected answer knowing only S; φ<sub>0</sub> = the starting value. Because our model works on ln(price), adding φ means multiplying the price by e<sup>φ</sup>.</div></div>
+<figure><img src="figures/waterfall.png" alt="SHAP waterfalls" style="max-height:170mm">
+<figcaption><b>Figure 13. The two places of Figure 6, taken apart.</b> In the town centre, night lights alone multiply the value by 2.84. In the inland village, height, darkness and long distances each pull it down.</figcaption></figure>
+<h3>12.2 Over all listings</h3>
+<figure><img src="figures/shap_top.png" alt="Top features">
+<figcaption><b>Figure 14. The 15 columns the model leans on most.</b> Orange: night lights.</figcaption></figure>
+<figure><img src="figures/beeswarm.png" alt="SHAP beeswarm" style="max-height:105mm">
+<figcaption><b>Figure 15. Direction of each effect.</b> One dot per listing. Pink = high feature value, blue = low. Pink on the right means "more of this raises the price"; for distances pink is on the left: farther is cheaper. For zoning, the colour is only a category code and has no order.</figcaption></figure>
+<figure><img src="figures/dependence.png" alt="Dependence plots">
+<figcaption><b>Figure 16. Shape of four effects.</b> Night lights raise the value in a rising curve; small plots cost more per m²; the effect of a bus stop drops sharply at about 3 km; the park effect fades gradually.</figcaption></figure>
+<h3>12.3 Is it really "just night lights"?</h3>
+<p><b>No.</b> Night lights are the largest <i>single</i> feature, with about 17 % of the summed SHAP weight, but whole families of features weigh more together.</p>
+<figure><img src="figures/shap_groups.png" alt="SHAP by group">
+<figcaption><b>Figure 17. Weight of each family.</b> The nine distances together (0.390) and the ad's own details (0.365) outweigh night lights (0.315). Contributions are summed within a family before averaging.</figcaption></figure>
+<p>We then retrained the model after removing one family at a time, and again using one family only:</p>
+<figure><img src="figures/ablation.png" alt="Ablation study">
+<figcaption><b>Figure 18. Ablation study</b> (same folds, settings fixed). Orange line: all 40 features. Top: what is lost without a family. Bottom: what a family achieves alone.</figcaption></figure>
+<p>What this shows:</p>
+<ul>
+<li><b>Night lights alone</b> reach R² 0.64 in TL/m², almost as much as everything together, but only 0.52 on the log scale. They are very good at finding the <i>very expensive</i> built-up land, which dominates the error in money, and much weaker at ordering ordinary land.</li>
+<li><b>Without night lights</b> the money score falls from 0.66 to 0.61, while the log score stays at 0.79: for most parcels other features (distances to parks and stops, built-up share) carry the same information.</li>
+<li><b>Parcel details</b> are the opposite: removing them hardly changes the money score (0.65) but drops the log score from 0.79 to 0.67 and raises MAE from 2,862 to 3,390. Area and zoning matter for the ordinary parcel.</li>
+<li><b>Radar and optical indices</b> are useless on their own (R² below 0). Removing radar or terrain even scores slightly higher, but such differences are small against the variation between folds. We kept them: removing them <i>because</i> the test improved would be tuning on the test.</li>
+</ul>
+<h3>12.4 Why night lights work so well here</h3>
+<figure><img src="figures/night_price.png" alt="Night lights against price" style="max-height:85mm">
+<figcaption><b>Figure 19. Light against price.</b> The median asking price of the four quarters of training listings, from darkest to brightest, is 919, 1,900, 3,300 and 15,625 TL/m².</figcaption></figure>
+<ul>
+<li>Light at night is produced by homes, shops, hotels and street lamps: it sums up how developed a place already is, which is close to what a land buyer pays for.</li>
+<li>It has the strongest rank correlation with price of all features (ρ = +0.75).</li>
+<li>It moves together with other location measures (ρ = −0.74 with distance to a park and to a bus stop, +0.73 with built-up growth), so it works as a summary of them.</li>
+</ul>
+<figure><img src="figures/corr.png" alt="Correlations">
+<figcaption><b>Figure 20. Strongest rank correlations with price per m².</b></figcaption></figure>
+<div class="warn"><p><b>Correlation is not cause.</b> Putting a street lamp on a field will not raise its price. Night lights are a <i>sign</i> of development. The same holds for parks and bus stops: they stand where people already live. So a scenario in the application ("add a park here") shows how the model values places that have a park nearby, not a proven effect of building one.</p></div>
+
+<h2 id="s13">13. The value map and the application</h2>
+<h3>13.1 From model to map</h3>
+<p>The district is covered by <b>230,181 cells of 100 m</b> (about 2,300 km²). The features of every cell are computed once and stored; the model then values the same typical parcel in each, so differences on the map come from location only. The result is saved as a <b>GeoTIFF</b>, a raster file that carries its coordinates.</p>
+<figure><img src="figures/map_value.png" alt="Value map" style="max-height:160mm">
+<figcaption><b>Figure 21. The value surface.</b> Median 1,232 TL/m², from 274 to 31,191 over reliable cells. Grey (13 % of cells) is farther from some mapped feature than any training listing plus 10 %: the model would be guessing there. The classes have unequal widths to keep detail in the cheap range.</figcaption></figure>
+<p>The darkest part of the map agrees with the LISA hot spot (Figure 5), near the coast.</p>
+<h3>13.2 Price index</h3>
+<p>Absolute prices age quickly with inflation; <i>relative</i> positions last longer. The index sets the district median to 100:</p>
+<div class="formula"><math display="block"><mrow><mtext>index of a cell</mtext><mo>=</mo><mfrac><mtext>predicted value of the cell</mtext><mtext>median predicted value of the reliable cells</mtext></mfrac><mo>×</mo><mn>100</mn></mrow></math></div>
+<h3>13.3 Range and fair-price check</h3>
+<p>Estimates come with an <b>80 % range</b>, built from the model's own out-of-fold errors: the 10th and 90th percentiles of ln(asking) − ln(estimate) are −0.76 and +0.66, so the range runs from <b>0.47 ×</b> to <b>1.93 ×</b> the estimate. It is wide because our estimates really are that uncertain. An ad is called <i>underpriced</i> or <i>overpriced</i> when it is more than 15 % below or above the estimate (adjustable):</p>
+<div class="formula"><math display="block"><mrow><mtext>difference</mtext><mo>=</mo><mrow><mo>(</mo><mfrac><mtext>asking TL/m²</mtext><mtext>estimated TL/m²</mtext></mfrac><mo>−</mo><mn>1</mn><mo>)</mo></mrow><mo>×</mo><mn>100</mn><mtext> %</mtext></mrow></math></div>
+<p>Since the typical error (35 %) is larger than 15 %, the label is a prompt to look closer, not a verdict.</p>
+<table>
+<thead><tr><th>Typical parcel at</th><th class="n">Estimate TL/m²</th><th class="n">80 % range</th></tr></thead>
+<tbody><tr><td>Manavgat town centre</td><td class="n">19,609</td><td class="n">9,188 – 37,831</td></tr><tr><td>Burmahan (inland village)</td><td class="n">725</td><td class="n">340 – 1,398</td></tr></tbody></table>
+<h3>13.4 What a user can do</h3>
+<table>
+<thead><tr><th>Page</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><b>Valuation map</b></td><td>click any point or listing: estimate, range, details you can change, fair-price check, nearest listings</td></tr>
+<tr><td><b>Find land</b></td><td>search listings by budget, area and zoning, ranked by asking price against estimate</td></tr>
+<tr><td><b>Scenarios</b></td><td>change zoning or building rights, or add a park, stop, school, hospital, hotel or road; see before, after and a change map</td></tr>
+<tr><td><b>Price index</b></td><td>index per cell or per mahalle, ranking and downloads</td></tr>
+<tr><td><b>Data and model</b></td><td>upload new listings or map features, retrain, compare versions, download results</td></tr>
+</tbody></table>
+<p>The application is standalone: model, listings and map layers are local files, and the online background map is optional.</p>
+<h3>13.5 Retraining and random noise</h3>
+<figure>{{diagram:retrain}}
+<figcaption><b>Scheme 8. The upload and retrain path.</b></figcaption></figure>
+<p>Tree ensembles use random sampling, so refitting <i>the same data</i> with another random seed already changes many cell values. In our test of 9 December with two made-up listings, a comparison of single fits showed about 90 % of cells changing; comparing fits with matching seeds, and keeping only changes of at least 1 % that are statistically significant, left 9.6 %. The application reports the second kind.</p>
+
+<h2 id="s14">14. Limits, and what would improve them</h2>
+<table>
+<thead><tr><th>Limit</th><th>Effect</th><th>Improvement</th></tr></thead>
+<tbody>
+<tr><td>Asking prices, not sale prices</td><td>estimates are what sellers ask, probably above what is paid</td><td>sale records, if the land registry or municipality share them</td></tr>
+<tr><td>300 listings over nine days</td><td>accuracy still limited by data (Figure 12); no price trend can be learned</td><td>collect every month</td></tr>
+<tr><td>134 positions are approximate pins</td><td>distances for those may be off</td><td>exact parcel shapes from the TKGM parcel query</td></tr>
+<tr><td>Emsal and gabari mostly missing</td><td>building rights barely affect estimates</td><td>take them from the official zoning plan</td></tr>
+<tr><td>Rare zoning types (tourism, special use)</td><td>weak estimates for them</td><td>more listings of those types</td></tr>
+<tr><td>Uneven coverage, few listings in the north</td><td>13 % of cells are outside the training range</td><td>listings from inland villages</td></tr>
+<tr><td>Pull towards the middle (Figure 11)</td><td>cheap land over-estimated, dear land under-estimated</td><td>more data at both ends</td></tr>
+<tr><td>Straight-line distances</td><td>a river or ridge in between is ignored</td><td>travel distance along the road network</td></tr>
+<tr><td>Layers from different years (2000 to 2026)</td><td>they do not describe one single moment</td><td>newer elevation and land cover</td></tr>
+<tr><td>Sea view, beach access, hazard zones not measured</td><td>real price factors are absent</td><td>viewshed analysis on the elevation model; official hazard maps</td></tr>
+<tr><td>No spatial term in the model</td><td>neighbouring prices are not used directly</td><td>compare geographically weighted regression, or neighbour prices as a feature, under the same spatial test</td></tr>
+</tbody></table>
+<div class="key"><p><b>In one paragraph.</b> We read land ads by hand, placed 300 of them on the map, and described each with 40 facts about its surroundings and its legal details. Prices turned out to be strongly clustered in space (Moran's I 0.607). Of five tuned models, LightGBM, 750 small trees added one after another, did best: it explains about two thirds of the price differences at places it had not seen, with a typical error of 35 %. Lit, developed places near the town and the coast are dear; large farm plots in the dark hills are cheap. It is a guide for decisions, not a valuation certificate.</p></div>
+
+<h2 id="s15">15. Glossary and references</h2>
+<table>
+<thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>Ablation study</td><td>removing parts of a model's input to see what each part contributes</td></tr>
+<tr><td>Bagging, boosting</td><td>averaging independent trees; adding trees that each fix the remaining error</td></tr>
+<tr><td>Bootstrap</td><td>redrawing the data with repetition to see how much a result depends on the sample</td></tr>
+<tr><td>Buffer</td><td>area within a set distance of a feature</td></tr>
+<tr><td>Cross-validation</td><td>testing a model on data it was not trained on, in rotating folds</td></tr>
+<tr><td>CRS, EPSG code</td><td>coordinate reference system and its catalogue number</td></tr>
+<tr><td>DEM</td><td>digital elevation model: a raster of ground heights</td></tr>
+<tr><td>Ensemble</td><td>many models combined into one</td></tr>
+<tr><td>Extrapolation</td><td>estimating outside the range of the training data</td></tr>
+<tr><td>Feature, label</td><td>an input fact; the value to be estimated</td></tr>
+<tr><td>GeoPackage, Shapefile, GeoJSON</td><td>file formats for vector map data</td></tr>
+<tr><td>GeoTIFF</td><td>an image file that stores a georeferenced raster</td></tr>
+<tr><td>Geometric mean</td><td>the average taken on the logarithm, then turned back</td></tr>
+<tr><td>Hyper-parameter</td><td>a model setting chosen before training</td></tr>
+<tr><td>Imputation</td><td>filling in a missing value</td></tr>
+<tr><td>LISA, Moran's I</td><td>local and global measures of spatial clustering</td></tr>
+<tr><td>Median</td><td>the middle value of a sorted list</td></tr>
+<tr><td>Overfitting</td><td>memorising the examples instead of learning the pattern</td></tr>
+<tr><td>Raster, vector</td><td>map data as a grid of cells; as points, lines and polygons</td></tr>
+<tr><td>Residual</td><td>true value minus estimate</td></tr>
+<tr><td>Thiessen (Voronoi) polygon</td><td>all the area closer to one point than to any other</td></tr>
+<tr><td>Zonal statistic</td><td>a summary of raster cells inside an area</td></tr>
+</tbody></table>
+<h3>References</h3>
+<ul class="refs">
+<li>Anselin, L. (1995). Local indicators of spatial association: LISA. <i>Geographical Analysis</i>, 27(2), 93–115.</li>
+<li>Breiman, L. (2001). Random forests. <i>Machine Learning</i>, 45, 5–32.</li>
+<li>Chen, T. and Guestrin, C. (2016). XGBoost: a scalable tree boosting system. <i>Proceedings of KDD 2016</i>, 785–794.</li>
+<li>Ke, G. et al. (2017). LightGBM: a highly efficient gradient boosting decision tree. <i>Advances in Neural Information Processing Systems</i> 30.</li>
+<li>Lundberg, S. M. and Lee, S.-I. (2017). A unified approach to interpreting model predictions. <i>Advances in Neural Information Processing Systems</i> 30.</li>
+<li>Moran, P. A. P. (1950). Notes on continuous stochastic phenomena. <i>Biometrika</i>, 37(1/2), 17–23.</li>
+<li>Roberts, D. R. et al. (2017). Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure. <i>Ecography</i>, 40(8), 913–929.</li>
+<li>Rosen, S. (1974). Hedonic prices and implicit markets. <i>Journal of Political Economy</i>, 82(1), 34–55.</li>
+<li>Tobler, W. R. (1970). A computer movie simulating urban growth in the Detroit region. <i>Economic Geography</i>, 46, 234–240.</li>
+</ul>
+<p style="font-size:9pt;color:#55544f">Map data © OpenStreetMap contributors (ODbL). Sentinel-1 and Sentinel-2 data © Copernicus (ESA). VIIRS (NOAA), NASADEM (NASA), GHSL (European Commission JRC), WorldCover (ESA).</p>
+
+</body>
+</html>
