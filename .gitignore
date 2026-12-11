@@ -39,3 +39,5 @@ graphify-out/
 # point_id -> listing number / URL, written by build_dataset.py next to the listings: private, never committed
 data/listings/private_point_index.csv
 data/listings/private_build_report.json
+# Data bundle shared privately between members (holds listing numbers)
+CME434_app_data.zip
