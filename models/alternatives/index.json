@@ -1,0 +1,140 @@
+{
+  "made": "2026-12-11",
+  "models": [
+    {
+      "name": "LightGBM",
+      "file": null,
+      "setup": "tuned (nested spatial CV)",
+      "shipped": true,
+      "r2": 0.671312676187624,
+      "rmse_tl_m2": 6266.317649936089,
+      "fold_r2": [
+        0.7286,
+        0.8154,
+        0.5856,
+        0.5932,
+        0.6854
+      ]
+    },
+    {
+      "name": "Random Forest",
+      "file": "random_forest.joblib",
+      "setup": "tuned (nested spatial CV)",
+      "shipped": false,
+      "r2": 0.6459805079546491,
+      "rmse_tl_m2": 6503.310888934332,
+      "fold_r2": [
+        0.7172,
+        0.7206,
+        0.5335,
+        0.6506,
+        0.633
+      ]
+    },
+    {
+      "name": "XGBoost",
+      "file": "xgboost.joblib",
+      "setup": "tuned (nested spatial CV)",
+      "shipped": false,
+      "r2": 0.6176727704659164,
+      "rmse_tl_m2": 6758.316764169243,
+      "fold_r2": [
+        0.6042,
+        0.6817,
+        0.5487,
+        0.671,
+        0.6231
+      ]
+    },
+    {
+      "name": "Ridge regression",
+      "file": "ridge_regression.joblib",
+      "setup": "tuned (nested spatial CV)",
+      "shipped": false,
+      "r2": -0.5290934017169144,
+      "rmse_tl_m2": 13515.681085354841,
+      "fold_r2": [
+        -0.2305,
+        -18.9077,
+        0.3129,
+        0.5008,
+        0.4617
+      ]
+    },
+    {
+      "name": "Baseline (mean)",
+      "file": "baseline_mean.joblib",
+      "setup": "nothing to tune (same spatial CV)",
+      "shipped": false,
+      "r2": -0.1364179061290347,
+      "rmse_tl_m2": 11651.71793267575,
+      "fold_r2": [
+        -0.2462,
+        -0.0349,
+        -0.2326,
+        -0.0998,
+        -0.1064
+      ]
+    },
+    {
+      "name": "Gradient Boosting",
+      "file": "gradient_boosting.joblib",
+      "setup": "default settings",
+      "shipped": false,
+      "r2": 0.6933240202414765,
+      "rmse_tl_m2": 6052.862512122498,
+      "fold_r2": [
+        0.8314,
+        0.7335,
+        0.5486,
+        0.6874,
+        0.6555
+      ]
+    },
+    {
+      "name": "Extra Trees",
+      "file": "extra_trees.joblib",
+      "setup": "default settings",
+      "shipped": false,
+      "r2": 0.66691731790026,
+      "rmse_tl_m2": 6308.076551679358,
+      "fold_r2": [
+        0.676,
+        0.492,
+        0.6213,
+        0.6676,
+        0.6984
+      ]
+    },
+    {
+      "name": "K-nearest neighbours",
+      "file": "k_nearest_neighbours.joblib",
+      "setup": "default settings",
+      "shipped": false,
+      "r2": 0.4777812484500765,
+      "rmse_tl_m2": 7898.5461428454655,
+      "fold_r2": [
+        0.3914,
+        0.5373,
+        0.4115,
+        0.6021,
+        0.5185
+      ]
+    },
+    {
+      "name": "Decision tree",
+      "file": "decision_tree.joblib",
+      "setup": "default settings",
+      "shipped": false,
+      "r2": 0.3949494302098505,
+      "rmse_tl_m2": 8501.915136410928,
+      "fold_r2": [
+        0.3689,
+        0.071,
+        0.6033,
+        0.0971,
+        0.1066
+      ]
+    }
+  ]
+}

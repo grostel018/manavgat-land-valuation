@@ -1,0 +1,17 @@
+{
+  "variable": "log_unit_tl_m2",
+  "weights": "KNN k=8, row-standardised",
+  "n": 300,
+  "morans_I": 0.6073162303521411,
+  "expected_I": -0.0033444816053511705,
+  "z_sim": 22.832553530956176,
+  "p_sim": 0.001,
+  "permutations": 999,
+  "clusters": {
+    "Not significant": 190,
+    "High-High": 52,
+    "Low-Low": 48,
+    "High-Low": 5,
+    "Low-High": 5
+  }
+}

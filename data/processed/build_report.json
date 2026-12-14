@@ -1,0 +1,26 @@
+{
+  "raw_rows": 300,
+  "merged_neighbourhood_names": {
+    "G\u00fcndo\u011fdu mevkii": "G\u00fcndo\u011fdu"
+  },
+  "unmapped_wording": {},
+  "dropped_duplicate_ilan_no": 0,
+  "dropped_missing_price_or_area": 0,
+  "dropped_needs_location": 0,
+  "dropped_village_centre_location": 0,
+  "rows": 300,
+  "shared_title": 103,
+  "price_outliers": 0,
+  "approximate_location": 134,
+  "missing_raster_layers": [],
+  "empty_feature_columns": [],
+  "corrections": {
+    "applied": 8,
+    "stale": 0,
+    "unknown_listing": 0,
+    "excluded": 2
+  },
+  "collection_period": "2026-11-29 to 2026-12-07",
+  "built_on": "2026-12-08",
+  "features": 40
+}

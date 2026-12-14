@@ -1,5 +1,4 @@
-# Local settings. Listing CSVs (data/listings/) ARE committed while the repository is private;
-# the public release is a clean copy without them and without history (team plan, "Publishing").
+# Local settings. The listing CSVs in data/listings/ hold only the public columns in this repository.
 settings.toml
 private/
 
@@ -11,13 +10,12 @@ __pycache__/
 .ruff_cache/
 .ipynb_checkpoints/
 
-# Large local rasters/caches (published via download instructions instead)
-data/raw/
+# Raw downloads: only the compressed feature layers in data/raw/gee/ are published
+data/raw/*
+!data/raw/gee/
 cache/
-# Derived from listings: publish only after deciding at the GitHub step (brief: no raw listing data)
-data/processed/
-# Trained model is derived from listing prices: same publish decision as data/processed/
-models/
+# Derived data are published, except the private regression table (it has the listing numbers)
+data/processed/regression_dataset_private.csv
 # Local Claude Code / editor settings
 .claude/
 .vscode/
@@ -41,3 +39,5 @@ data/listings/private_point_index.csv
 data/listings/private_build_report.json
 # Data bundle shared privately between members (holds listing numbers)
 CME434_app_data.zip
+# Marker of scripts/make_public_copy.py
+.made-by-make_public_copy
