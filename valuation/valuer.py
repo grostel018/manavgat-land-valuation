@@ -212,22 +212,15 @@ def is_link(text: str) -> bool:
     return t.startswith(("http://", "https://", "www.", "maps.", "goo.gl", "g.co")) or "google." in t
 
 
-def expand_short_link(url: str, timeout: float = 6.0) -> str:
-    """The long address a short Google Maps link (maps.app.goo.gl/...) redirects to. Sends only the link itself."""
-    import urllib.request
+def refuse_short_link(url: str) -> str:
+    """A long link as it is. A short link (maps.app.goo.gl/...) holds no position: reading it would mean opening it
+    at Google, and the brief allows no Google calls while the app runs, so the user is asked for the long one."""
     from urllib.parse import urlparse
 
-    if not url.startswith("http"):
-        url = "https://" + url
-    if urlparse(url).hostname not in SHORT_LINK_HOSTS:
-        return url
-    req = urllib.request.Request(url, method="GET", headers={"User-Agent": "Mozilla/5.0"})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (a fixed list of Google hosts)
-            return resp.geturl()
-    except OSError as exc:
-        raise ValueError("Could not open the short link (no internet?). Open it in a browser and paste the long "
-                         "address from the address bar, or the coordinates.") from exc
+    if urlparse(url if url.startswith("http") else "https://" + url).hostname in SHORT_LINK_HOSTS:
+        raise ValueError("Short links (maps.app.goo.gl) are not opened: the app makes no calls to Google. Open the "
+                         "link in your browser and paste the long address from the address bar, or the coordinates.")
+    return url
 
 
 def coords_from_link(url: str) -> tuple[float, float]:
@@ -242,8 +235,8 @@ def coords_from_link(url: str) -> tuple[float, float]:
                      "numbers to copy them, and paste those instead (or share a dropped pin).")
 
 
-def parse_location(text: str, resolve=expand_short_link) -> tuple[float, float, bool]:
-    """(lat, lon, swapped) from "latitude, longitude" (see parse_lat_lon) or a Google Maps link, long or short."""
+def parse_location(text: str, resolve=refuse_short_link) -> tuple[float, float, bool]:
+    """(lat, lon, swapped) from "latitude, longitude" (see parse_lat_lon) or a long Google Maps link, read locally."""
     text = (text or "").strip()
     if not is_link(text):
         return parse_lat_lon(text)

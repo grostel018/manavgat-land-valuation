@@ -17,7 +17,7 @@ def _write(path: Path, text: str) -> None:
 
 def test_clean_folder_passes(tmp_path):
     _write(tmp_path / "app.py", "print('hello')\n")
-    _write(tmp_path / "regression_dataset_public.csv", "point_id,latitude,longitude,unit_tl_m2\nP0001,36.7,31.4,1000\n")
+    _write(tmp_path / "regression_dataset.csv", "point_id,latitude,longitude,unit_tl_m2\nP0001,36.7,31.4,1000\n")
     _write(tmp_path / "tests" / "t.py", 'PAGE = "İlan No 1000000001, 0 (511) 010 20 30"\n')  # made-up test values
     assert check_public.scan_tree(tmp_path, REAL) == []
 

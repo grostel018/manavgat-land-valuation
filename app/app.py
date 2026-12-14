@@ -8,6 +8,7 @@ remote-sensing GeoTIFFs are files in this repository; the online basemap is opti
 """
 
 import os
+from pathlib import Path
 
 import streamlit as st
 
@@ -16,7 +17,9 @@ import shared
 # The Testing page is for the team: hidden on the public app (Hugging Face sets SPACE_ID; CME434_PUBLIC=1 hides it too)
 TEAM_COPY = not (os.environ.get("SPACE_ID") or os.environ.get("CME434_PUBLIC"))
 
-st.set_page_config(page_title="Manavgat land valuation", page_icon=":material/landscape:", layout="wide")
+# A local icon file: a ":material/..." icon is downloaded from fonts.gstatic.com by the browser (no outside calls)
+st.set_page_config(page_title="Manavgat land valuation", page_icon=str(Path(__file__).with_name("favicon.png")),
+                   layout="wide")
 
 page = st.navigation(
     [

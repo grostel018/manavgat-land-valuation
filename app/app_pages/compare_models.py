@@ -125,7 +125,8 @@ if section == "Scoreboard":
         folds = e.get("fold_r2") or []
         rows.append({
             "Model": name,
-            "Settings": "tuned by search" if "tuned" in e.get("setup", "") else "default settings",
+            "Settings": ("nothing to tune" if "nothing to tune" in e.get("setup", "")
+                         else "tuned by search" if "tuned" in e.get("setup", "") else "default settings"),
             "R²": e.get("r2"), "RMSE": e.get("rmse_tl_m2"),
             "MAE": None if r is None else r["MAE (TL/m²)"], "MAPE": None if r is None else r["MAPE (%)"],
             "R² log": None if r is None else r["R² (log)"],

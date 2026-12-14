@@ -191,8 +191,8 @@ with map_col:
                       placeholder="or paste: latitude, longitude or a Google Maps link", label_visibility="collapsed",
                       help="Paste or type a position and press Enter; the estimate appears on the right. Either "
                            "latitude, longitude in decimal degrees (WGS 84), for example 36.92794, 31.37642, or a "
-                           "Google Maps link (long, or short maps.app.goo.gl: those are opened once to read the "
-                           "position). In Google Maps, right-click a place and click the numbers to copy them, or "
+                           "long Google Maps link from the browser's address bar (short maps.app.goo.gl links are not "
+                           "opened: the app makes no calls to Google). In Google Maps, right-click a place and click the numbers to copy them, or "
                            "Share a dropped pin.")
         st.button("Clear", icon=":material/close:", on_click=on_clear, disabled=ss.vm_sel is None,
                   help="Clear the selection")

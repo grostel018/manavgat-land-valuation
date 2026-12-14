@@ -31,7 +31,7 @@ from valuation.rasters import RASTER_DIR, RasterLayers
 from valuation.scenario import NewFeature, updated_distances, with_features
 from valuation.valuer import PUBLIC_LISTING_COLUMNS
 
-PUBLIC_REGRESSION_CSV = ROOT / "data" / "processed" / "regression_dataset_public.csv"
+PUBLIC_REGRESSION_CSV = ROOT / "data" / "processed" / "regression_dataset.csv"
 # Refit noise: the tree models sample rows and columns at random, so refitting the *same* data with another seed
 # already moves a cell's value by several % (measured 9 Dec: 9 in 10 cells by over 1 %, 1 in 10 by over 10 %).
 # Each version is also fitted with these seeds; comparing seed-matched fits (same seed before and after) and testing

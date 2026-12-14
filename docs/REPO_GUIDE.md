@@ -41,7 +41,7 @@ environment.
 | Listing CSVs (`data/listings/`) | Full: İlan No, URL, block / parcel, notes | Only the public columns (location, price, area, zoning, dates), in every commit |
 | History | Everything | The same commits, authors and dates, with private files and numbers removed |
 | Data files (`data/processed/`, `models/`, `data/raw/gee/`) | **Not** in git: shared as a private zip (section 3.3) | **In** git: the app runs right after cloning |
-| `regression_dataset.csv` (has İlan No) | On your laptop only | Never. The public twin `regression_dataset_public.csv` is included |
+| `regression_dataset_private.csv` (has İlan No) | On your laptop only | Never. `regression_dataset.csv` (same rows, `point_id` instead of İlan No) is included |
 | Settings, assistant files (`settings.toml`, `CLAUDE.md`, `.claude/`, ...) | Local only | Never |
 
 **Rule:** never push anything to the public repository that came from the team copy by hand. Always make the
@@ -142,7 +142,7 @@ Remove-Item CME434_app_data.zip
 ```
 
   Rostel makes the zip with the command below. Share it only with the partner, because it holds
-  `regression_dataset.csv`, which has the listing numbers:
+  `regression_dataset_private.csv`, which has the listing numbers:
 
 ```powershell
 tar.exe -a -c -f CME434_app_data.zip data/processed models data/raw/gee
@@ -186,7 +186,7 @@ The pages: **Valuation map** (click a place, type a position or paste a Google M
 the top right, switches all pages between the shipped LightGBM model and the eight others.
 
 The app never calls Google Earth Engine, OpenStreetMap or Google while it runs. It computes every feature from
-the local files. The only online parts are the basemap tiles and the expansion of short `maps.app.goo.gl` links.
+the local files. The only online part is the optional basemap; a short `maps.app.goo.gl` link is refused rather than opened.
 
 To run it exactly as Hugging Face does, in Docker, see section 13.6.
 
@@ -206,7 +206,17 @@ manual is `docs/COLLECTOR_GUIDE.md`. It needs `settings.toml` (section 3.2).
 ## 6. Run the notebook
 
 Open `notebooks/01_pipeline_overview.ipynb` in VS Code (with the Python and Jupyter extensions), choose the `.venv`
-Python as the kernel, and click *Run All*. It only reads finished files and takes a few seconds.
+Python as the kernel, and click *Run All* (or `.venv\Scripts\python -m pip install notebook`, then
+`.venv\Scripts\python -m notebook`). It reads finished files and takes about a minute. Section 6 checks the model
+comparison: it recomputes the scores from the saved predictions, and `RERUN = True` in its last cell retrains every
+model from scratch (about 6 minutes; the scores must match the saved table).
+
+The notebook is generated: its cells are in `notebooks/build_notebook.py`. After changing them, or after a new
+`train_models.py` run, write and run it again so the saved file shows the new outputs:
+
+```powershell
+.venv\Scripts\python notebooks/build_notebook.py
+```
 
 To run it without opening it, which is a quick check that it still works:
 
@@ -265,8 +275,8 @@ Run each one as `.venv\Scripts\python scripts/<name>.py`. Add `--help` to see al
 
 | Script | Reads | Writes |
 |---|---|---|
-| `build_dataset.py` | The full listing CSVs (team copy only: it needs the İlan No), OSM layers, rasters | `data/processed/value_points.*`, `regression_dataset.csv` (private), `regression_dataset_public.csv`, `spatial_autocorrelation.json`, `build_report.json`, `docs/data_dictionary.md`, `docs/figures/lisa_clusters.png`, the private point index |
-| `train_models.py` | `regression_dataset.csv`, else `regression_dataset_public.csv` | `models/valuation_model.joblib`, `data/processed/*comparison.csv`, `cv_predictions.csv`, `shap_importance.csv`, `docs/model_results.md`, figures |
+| `build_dataset.py` | The full listing CSVs (team copy only: it needs the İlan No), OSM layers, rasters | `data/processed/value_points.*`, `regression_dataset.csv` (public), `regression_dataset_private.csv` (with İlan No), `spatial_autocorrelation.json`, `build_report.json`, `docs/data_dictionary.md`, `docs/figures/lisa_clusters.png`, the private point index |
+| `train_models.py` | `regression_dataset.csv` | `models/valuation_model.joblib`, `data/processed/*comparison.csv`, `cv_predictions.csv`, `shap_importance.csv`, `docs/model_results.md`, figures |
 | `predict_grid.py [--cell 100]` | The model, OSM layers, rasters | `data/processed/prediction_grid.tif` / `.gpkg`, `prediction_grid_zoning.tif`, `grid_features.parquet`, `grid_meta.json`, `docs/figures/prediction_map.png` |
 | `train_alternatives.py` (about 2 min) | The shipped model, the dataset, `cv_predictions.csv` | `models/alternatives/*.joblib` and `index.json`. The shipped model is not changed |
 
@@ -278,6 +288,7 @@ Run each one as `.venv\Scripts\python scripts/<name>.py`. Add `--help` to see al
 | `guide_analysis.py` | Extra analyses for the plain-language guide -> `data/processed/guide_analysis.json` |
 | `guide_figures.py` | Figures of the guide -> `docs/guide/figures/` (run after `guide_analysis.py`) |
 | `build_guide.py` | `docs/guide/guide.src.html` -> `docs/GUIDE.pdf` (run after the two above) |
+| `notebooks/build_notebook.py` | Writes and runs `notebooks/01_pipeline_overview.ipynb`, saved with its outputs (about 1 min) |
 
 ---
 
@@ -307,7 +318,7 @@ tests, and update the numbers in `README.md` and the report. The data sources (`
 `fetch_*.py`) are not part of a rebuild: their files are already in the repository and should stay as they are.
 
 In the public copy, `build_dataset.py` cannot run, because the listing numbers are not there. `train_models.py` can
-run, using `regression_dataset_public.csv`, and will replace the shipped model.
+run, using `regression_dataset.csv`, and will replace the shipped model.
 
 ---
 
@@ -349,7 +360,7 @@ steps:
    Authors and dates stay, so every member's work shows.
 3. It puts the current files of the team copy on top, including changes not yet committed, minus private files.
 4. It adds the data:
-   * `data/processed/`, without `regression_dataset.csv`;
+   * `data/processed/`, without `regression_dataset_private.csv`;
    * `models/`;
    * the 20 satellite layers, as losslessly compressed copies. Every pixel is checked equal to the original.
 5. It commits, then runs `check_public.py` on the copy **and its whole history**. If anything private is found, it
@@ -649,7 +660,7 @@ the full error visible and look for the first line that says `Error`.
 | The basemap is grey, but the values work | No internet, or the tile server is slow. The app works without the basemap. Choose another *Background map* in the *Map layers* panel |
 | "This point is outside Manavgat district ..." | The model is only valid inside the district. Click inside the boundary line |
 | "farther from the sea, the town, a road or a service than any listing ..." | The place is outside the range of the training data. The value is shown but is less reliable. This is expected, not an error |
-| A pasted `maps.app.goo.gl` link gives an error | Short links need the internet to be expanded. Paste the long link from the browser's address bar, or type `latitude, longitude` |
+| A pasted `maps.app.goo.gl` link gives an error | On purpose: opening it would be a call to Google while the app runs. Open it in the browser, then paste the long link from the address bar, or type `latitude, longitude` |
 | The app is slow the first time a page opens | The grid and the models are loaded once and then kept. The next visits are fast |
 
 ### 15.3 Tests

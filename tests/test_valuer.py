@@ -166,9 +166,17 @@ def test_parse_location_reads_google_maps_links(link):
     assert valuer.parse_location(link, resolve=lambda u: u) == (36.92794, 31.37642, False)
 
 
-def test_parse_location_follows_short_links_and_explains_failures():
-    long = "https://www.google.com/maps/place/x/@36.92794,31.37642,17z"
-    assert valuer.parse_location("https://maps.app.goo.gl/abc", resolve=lambda u: long)[:2] == (36.92794, 31.37642)
+def test_parse_location_refuses_short_links_without_calling_google(monkeypatch):
+    import urllib.request
+
+    def no_web(*_a, **_k):
+        raise AssertionError("the app must not open any address")
+
+    monkeypatch.setattr(urllib.request, "urlopen", no_web)
+    for short in ("https://maps.app.goo.gl/abc", "maps.app.goo.gl/abc", "https://goo.gl/maps/abc"):
+        with pytest.raises(ValueError, match="not opened"):
+            valuer.parse_location(short)
+    assert valuer.parse_location("https://www.google.com/maps/place/x/@36.92794,31.37642,17z")[:2] == (36.92794, 31.37642)
     assert valuer.parse_location("36.92794, 31.37642", resolve=None)[:2] == (36.92794, 31.37642)  # no link, no web
     with pytest.raises(ValueError, match="no coordinates"):
         valuer.parse_location("https://www.google.com/maps/place/Manavgat", resolve=lambda u: u)

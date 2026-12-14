@@ -43,7 +43,7 @@ GROUPS = {
 
 def main() -> None:
     bundle = joblib.load(ROOT / "models" / "valuation_model.joblib")
-    df, info = training_frame(pd.read_csv(PROCESSED / "regression_dataset_public.csv"))
+    df, info = training_frame(pd.read_csv(PROCESSED / "regression_dataset.csv"))
     numeric, categorical = usable_features(df)
     groups = block_ids(df.x, df.y)
     spec = fixed_spec(bundle)
@@ -134,7 +134,7 @@ def main() -> None:
     res["price"] = {"min": float(t.min()), "max": float(t.max()), "median": float(np.median(t)),
                     "mean": float(t.mean()), "skew": float(pd.Series(t).skew()),
                     "skew_log": float(pd.Series(y).skew())}
-    allrows = pd.read_csv(PROCESSED / "regression_dataset_public.csv")
+    allrows = pd.read_csv(PROCESSED / "regression_dataset.csv")
     res["price_all"] = {"n": len(allrows), "min": float(allrows[TARGET].min()), "max": float(allrows[TARGET].max()),
                         "median": float(allrows[TARGET].median())}
     res["zoning_all"] = allrows.zoning.value_counts().to_dict()

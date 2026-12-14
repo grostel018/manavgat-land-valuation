@@ -6,6 +6,9 @@
 
 [theme]
 base = "light"
+# Streamlit also reads .streamlit/config.toml in the folder it is started from (the repository root, whose
+# collection form loads a Google web font): naming the bundled font here keeps the app free of outside calls.
+font = "sans-serif"
 baseFontSize = 14
 headingFontSizes = ["26px", "20px", "16px", "14px", "13px", "12px"]
 headingFontWeights = [600, 600, 500, 500, 500, 500]
@@ -58,3 +61,6 @@ borderColor = "#DDE1E6"
 
 [client]
 toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false  # no usage statistics sent to Streamlit (the brief: no third-party calls)

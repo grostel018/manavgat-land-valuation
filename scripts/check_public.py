@@ -30,7 +30,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 PRIVATE_PATHS = ["data/listings/", "data/cleaning/", "private/", "settings.toml", "private_point_index.csv", "private_build_report.json",
-                 "regression_dataset.csv", "CLAUDE.md", "AGENTS.md", "GEMINI.md", "docs/agents/", ".scratch/",
+                 "regression_dataset_private.csv", "regression_dataset_public.csv", "CLAUDE.md", "AGENTS.md", "GEMINI.md", "docs/agents/", ".scratch/",
                  ".claude/", ".cursor/", "graphify-out/", ".aider"]  # assistant / tool files: not part of the project
 PRIVATE_COLUMNS = {"ilan_no", "url", "block_no", "parcel_no", "notes", "collector"}
 # A listing CSV may be published once it is cut down to these columns (brief: coordinates, price, m², imar, dates);

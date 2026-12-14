@@ -40,9 +40,33 @@ Listings are saved to `data/listings/listings_<collector>.csv`. During collectio
 
 **Full step-by-step instructions for collectors: [docs/COLLECTOR_GUIDE.md](docs/COLLECTOR_GUIDE.md).**
 
-## Notebook
+## Notebook: the results, and how to check them yourself
 
-[`notebooks/01_pipeline_overview.ipynb`](notebooks/01_pipeline_overview.ipynb) walks through the results step by step (study area, listings, features, Moran's I and LISA, model comparison and SHAP, value map). It reads the outputs of the scripts, uses public columns only, and reruns in seconds after `build_dataset.py`, `train_models.py` and `predict_grid.py`.
+[`notebooks/01_pipeline_overview.ipynb`](notebooks/01_pipeline_overview.ipynb) walks through the results step by step (study area, listings, features, Moran's I and LISA, models and SHAP, value map, findings). It is saved with its outputs, so GitHub shows it without running anything.
+
+Its section 6, **Check the model comparison yourself**, lets a reader verify the model table without trusting it:
+it recomputes every score from the saved out-of-fold predictions (`data/processed/cv_predictions.csv`), shows
+the scores fold by fold and by price level, tests how sure the ranking is with a block bootstrap, puts all nine
+saved models on the same two places, and with `RERUN = True` retrains every model from scratch with fixed seeds
+(about 6 minutes; it reproduces the saved scores exactly, checked 14 Dec).
+
+```powershell
+.venv\Scripts\python -m pip install notebook
+.venv\Scripts\python -m notebook notebooks/01_pipeline_overview.ipynb
+```
+
+The notebook is written by `notebooks/build_notebook.py` (`.venv\Scripts\python notebooks/build_notebook.py`
+writes and runs it): edit the cells there, not in Jupyter.
+
+## Contributions
+
+| Member | Work | In the commit history |
+|---|---|---|
+| Benicha Divine MANTSANGA MOUNTSO | Collected 297 of the 302 listings entered by hand with the entry form (295 of the 300 usable) | the `Listings benicha: N rows` commits (29 Nov to 5 Dec) |
+| Rostel Ebele GENI NDOUDI | Entry form, checking and cleaning the listings, features, models, value map, web app, documents; 5 listings | every other commit |
+
+`git shortlog -sn` counts the commits per member (`.mailmap` gives the full names). The listing CSVs in this
+public history hold only the columns the brief allows to publish (location, price, area, zoning, dates).
 
 ## Web app (decision support)
 
@@ -149,8 +173,8 @@ This reads every `data/listings/listings_<collector>.csv` and runs four steps:
 | Output | Contents |
 |---|---|
 | `data/processed/value_points.gpkg` / `.shp` / `.geojson` / `.csv` | One point per listing with all attributes (listing details, features, LISA cluster). The `.shp` uses short field names, listed in the data dictionary |
-| `data/processed/regression_dataset.csv` | The brief's layout: `ilan_no`, latitude/longitude, x/y, target, 40 candidate features, flags. **Private** (has İlan No): report only |
-| `data/processed/regression_dataset_public.csv` | The same without `ilan_no`, for the public repository |
+| `data/processed/regression_dataset.csv` | The brief's layout: latitude/longitude, x/y, target, 40 candidate features, flags. The brief's `ilan_no` key is replaced by `point_id`, because the brief also says the İlan No must not be on GitHub |
+| `data/processed/regression_dataset_private.csv` | The same with `ilan_no` first. **Private**: team laptops and the report's appendix only, never in the public repository |
 | `data/processed/spatial_autocorrelation.json` | Moran's I, p-value, cluster counts |
 | `docs/data_dictionary.md` | Every column with unit, source, date and resolution |
 | `docs/figures/lisa_clusters.png` | LISA cluster map |

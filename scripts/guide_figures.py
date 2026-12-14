@@ -95,7 +95,7 @@ def main() -> None:
     FIG.mkdir(parents=True, exist_ok=True)
     res = json.loads((PROCESSED / "guide_analysis.json").read_text(encoding="utf-8"))
     bundle = joblib.load(ROOT / "models" / "valuation_model.joblib")
-    allrows = pd.read_csv(PROCESSED / "regression_dataset_public.csv")
+    allrows = pd.read_csv(PROCESSED / "regression_dataset.csv")
     df, _ = training_frame(allrows)
     numeric, categorical = usable_features(df)
     X = df[numeric + categorical]

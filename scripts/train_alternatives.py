@@ -52,7 +52,6 @@ def main() -> None:
     warnings.filterwarnings("ignore")
     shipped = joblib.load(SHIPPED)
     path = PROCESSED / "regression_dataset.csv"
-    path = path if path.exists() else PROCESSED / "regression_dataset_public.csv"
     df, info = training_frame(pd.read_csv(path))
     numeric, categorical = usable_features(df)
     if numeric != shipped["numeric"] or categorical != shipped["categorical"]:
@@ -74,7 +73,7 @@ def main() -> None:
             oof = np.log(cv[f"pred_{name}"].to_numpy())
             summary = {"model": name, **metrics(y, oof)}
             model, params = fit_final(spec, df, numeric, categorical, groups)
-            setup = "tuned (nested spatial CV)"
+            setup = "tuned (nested spatial CV)" if spec.params else "nothing to tune (same spatial CV)"
         else:
             spec = quick_specs()[name]
             summary, oof = cross_validate(spec, df, numeric, categorical, groups, tune=False)

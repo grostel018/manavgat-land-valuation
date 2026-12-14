@@ -30,7 +30,14 @@ def _button(at, label):
 
 
 @pytest.fixture
-def at():
+def team_copy(monkeypatch):
+    """The team's app, with the Testing page, also when the tests run where the public flags are set."""
+    for var in ("SPACE_ID", "CME434_PUBLIC"):
+        monkeypatch.delenv(var, raising=False)
+
+
+@pytest.fixture
+def at(team_copy):
     return AppTest.from_file(APP, default_timeout=60).run()
 
 
@@ -185,6 +192,20 @@ def test_map_page_embeds_leaflet_and_fetches_nothing_but_the_optional_basemap():
 def test_app_theme_loads_no_web_fonts():
     config = (Path(APP).parent / ".streamlit" / "config.toml").read_text(encoding="utf-8")
     assert "http" not in config.split("[theme]")[1].split("[client]")[0]
+
+
+def test_app_makes_no_outside_calls_through_streamlit_settings():
+    """Found 14 Dec in the browser: started from the repository root, Streamlit also reads the root
+    .streamlit/config.toml, whose collection-form font comes from fonts.googleapis.com; a ":material/..." page icon is
+    downloaded from fonts.gstatic.com; and usage statistics go to Streamlit unless switched off."""
+    import tomllib
+
+    config = tomllib.loads((Path(APP).parent / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
+    assert config["theme"]["font"] in {"sans-serif", "serif", "monospace"}  # a bundled font overrides the root's
+    assert config["browser"]["gatherUsageStats"] is False
+    source = Path(APP).read_text(encoding="utf-8")
+    assert 'page_icon=":material' not in source and "favicon.png" in source
+    assert (Path(APP).parent / "favicon.png").is_file()
 
 
 # ----------------------------------------------------------------------------- Find land
@@ -466,7 +487,7 @@ def test_test_sheet_round_trips_results_and_keeps_its_rows():
 
 
 @needs_model
-def test_testing_page_saves_results_but_not_private_notes(tmp_path, monkeypatch):
+def test_testing_page_saves_results_but_not_private_notes(tmp_path, monkeypatch, team_copy):
     sheet = tmp_path / "notes.md"
     sheet.write_text((Path(APP).parent.parent / "docs" / "test_notes_benicha.md").read_text(encoding="utf-8"),
                      encoding="utf-8")

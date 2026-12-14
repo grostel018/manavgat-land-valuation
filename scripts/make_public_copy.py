@@ -21,7 +21,7 @@ files are only read, never changed. The steps follow docs/PLAN.md, "Publishing":
 3. Put the current files of this folder on top (including changes not committed yet and new files that git does not
    ignore), without the private ones, so the copy matches this folder.
 4. Add the data the app needs, which this repository does not track: data/processed/ (without the private
-   regression_dataset.csv), models/, and the 20 satellite layers of data/raw/gee/ as losslessly compressed copies
+   regression_dataset_private.csv), models/, and the 20 satellite layers of data/raw/gee/ as losslessly compressed copies
    (scripts/compress_rasters.py). Write the public .gitignore and data/listings/README.md.
 5. Commit, then run scripts/check_public.py on the copy and its whole history. It must report nothing.
 
@@ -66,7 +66,7 @@ PUBLIC_GITIGNORE_CHANGES = [
     ("# Derived from listings: publish only after deciding at the GitHub step (brief: no raw listing data)\n"
      "data/processed/\n",
      "# Derived data are published, except the private regression table (it has the listing numbers)\n"
-     "data/processed/regression_dataset.csv\n"),
+     "data/processed/regression_dataset_private.csv\n"),
     ("# Trained model is derived from listing prices: same publish decision as data/processed/\nmodels/\n", ""),
 ]
 LISTINGS_README = """# Listing CSVs (public columns only)
@@ -76,7 +76,7 @@ repository every version of these files, in every commit, holds only the columns
 location, price, area, zoning and dates. The listing number (İlan No), URL, block / parcel number, notes and
 collector name were removed from the whole history. They are kept only in the report's private appendix.
 
-The cleaned dataset the model was trained on is `data/processed/regression_dataset_public.csv`; one point per
+The cleaned dataset the model was trained on is `data/processed/regression_dataset.csv`; one point per
 listing with all attributes is in `data/processed/value_points.*`.
 """
 
@@ -237,6 +237,12 @@ def public_gitignore(dest: Path) -> None:
 
 
 def add_data(dest: Path) -> None:
+    public_table = ROOT / "data" / "processed" / "regression_dataset.csv"
+    if not public_table.is_file():
+        sys.exit("data/processed/regression_dataset.csv is missing: run scripts/build_dataset.py first.")
+    header = public_table.read_text(encoding="utf-8-sig").split("\n", 1)[0].lower().split(",")
+    if "ilan_no" in header:  # a data/processed/ built before 14 Dec: the brief's name then held the İlan No
+        sys.exit("data/processed/regression_dataset.csv has the İlan No (old layout): run scripts/build_dataset.py.")
     for folder in DATA_FOLDERS:
         src = ROOT / folder
         if not src.is_dir():

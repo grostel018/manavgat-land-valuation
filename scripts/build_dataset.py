@@ -9,8 +9,8 @@ Reads every listings_<collector>.csv in the private data folder (settings.toml),
     data/processed/value_points.shp         same, as ESRI Shapefile (short field names, see data_dictionary.md)
     data/processed/value_points.geojson     same points, EPSG:4326
     data/processed/value_points.csv         same, as a table with longitude/latitude
-    data/processed/regression_dataset.csv   ilan_no, lat/lon, x/y, target, features (brief layout; PRIVATE: İlan No)
-    data/processed/regression_dataset_public.csv   the same without ilan_no, for the public repository
+    data/processed/regression_dataset.csv   point_id, lat/lon, x/y, target, features (brief layout, public: no İlan No)
+    data/processed/regression_dataset_private.csv   the same with ilan_no first (PRIVATE: report appendix only)
     data/processed/spatial_autocorrelation.json   Moran's I and LISA cluster counts
     data/processed/build_report.json        row counts, dropped rows, missing layers
     docs/figures/lisa_clusters.png          LISA cluster map for the report
@@ -53,7 +53,7 @@ LISA_COLUMNS = ["lisa_I", "lisa_p", "lisa_cluster"]
 
 AD_DICTIONARY = {
     "point_id": ("id", "Listing point id (P0001 ...), the public key of every output"),
-    "ilan_no": ("id", "Listing number (İlan No). PRIVATE: only in regression_dataset.csv and the private index, "
+    "ilan_no": ("id", "Listing number (İlan No). PRIVATE: only in regression_dataset_private.csv and the private index, "
                       "never in the public files"),
     "latitude": ("degrees", "Parcel location, WGS 84 (EPSG:4326)"),
     "longitude": ("degrees", "Parcel location, WGS 84 (EPSG:4326)"),
@@ -221,12 +221,13 @@ def main() -> None:
     points.to_crs(4326).to_file(out / "value_points.geojson", driver="GeoJSON")
     points.drop(columns="geometry").to_csv(out / "value_points.csv", index=False, encoding="utf-8")
     # Brief: regression_dataset.csv = ilan_no, latitude, longitude, x, y, unit_tl_m2, features. İlan No must not be
-    # published (also the brief), so the brief's file stays in the git-ignored data/processed/ for the report, and
-    # regression_dataset_public.csv (no İlan No) is the copy for the public repository.
+    # published (also the brief), so regression_dataset.csv keeps the brief's name and layout with point_id as the
+    # key, and regression_dataset_private.csv (ilan_no first) stays out of every public copy, for the report.
     ilan = private.set_index("point_id")["ilan_no"]
     regression.insert(0, "ilan_no", regression["point_id"].map(ilan))
-    regression.to_csv(out / "regression_dataset.csv", index=False, encoding="utf-8")
-    regression.drop(columns="ilan_no").to_csv(out / "regression_dataset_public.csv", index=False, encoding="utf-8")
+    regression.to_csv(out / "regression_dataset_private.csv", index=False, encoding="utf-8")
+    regression.drop(columns="ilan_no").to_csv(out / "regression_dataset.csv", index=False, encoding="utf-8")
+    (out / "regression_dataset_public.csv").unlink(missing_ok=True)  # the public file's name before 14 Dec
     private.to_csv(Path(data_dir) / "private_point_index.csv", index=False, encoding=storage.ENCODING)
 
     dates = points["collected_on"].dropna()
