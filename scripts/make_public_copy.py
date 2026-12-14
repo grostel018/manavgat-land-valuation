@@ -300,7 +300,8 @@ def main() -> None:
         if not (dest / MARKER).exists():
             sys.exit(f"{dest} was not made by this script (no {MARKER} file): delete or rename it yourself.")
         print(f"Deleting the old copy {dest}")
-        remove_tree(dest)
+        for item in dest.iterdir():  # the folder itself stays: Windows locks a folder open in Explorer
+            remove_tree(item) if item.is_dir() else item.unlink()
 
     numbers = check_public.real_listing_numbers(ROOT / "data" / "listings")
     if not numbers:
