@@ -3,7 +3,7 @@ run the prediction again and show the new results ... model accuracy before and 
 version and date"), without Streamlit so it can be unit-tested.
 
 Retrain = **refit with the tuned parameters** of the shipped model (nested tuning takes minutes, too long for
-a web request; docs/PLAN.md, "Web app"). Before and after are scored the same way: spatial block CV with those
+a web request; team plan, "Web app"). Before and after are scored the same way: spatial block CV with those
 fixed parameters, on the shipped training rows (before) and on the shipped + uploaded rows (after), so the two
 numbers differ only by the data.
 

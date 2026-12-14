@@ -15,6 +15,9 @@ APP = str(Path(__file__).resolve().parent.parent / "app" / "app.py")
 PAGES = ["app_pages/valuation_map.py", "app_pages/find_land.py", "app_pages/scenarios.py",
          "app_pages/price_index.py", "app_pages/compare_models.py", "app_pages/data_model.py", "app_pages/help.py",
          "app_pages/testing.py"]
+TEAM_ONLY = pytest.mark.skipif(not (Path(APP).parent / "app_pages" / "testing.py").exists(),
+                               reason="team-only Testing page: not in the public copy")
+PAGES = [p for p in PAGES if (Path(APP).parent / p).exists()]
 needs_model = pytest.mark.skipif(not (valuer.MODEL_PATH.exists() and valuer.VALUE_POINTS_CSV.exists()),
                                  reason="no trained model / dataset (run build_dataset.py + train_models.py)")
 
@@ -462,6 +465,7 @@ def test_help_page_sections_run(at):
 
 
 # ----------------------------------------------------------------------------- testing page
+@TEAM_ONLY
 def test_test_sheet_round_trips_results_and_keeps_its_rows():
     import importlib.util
 
@@ -487,6 +491,7 @@ def test_test_sheet_round_trips_results_and_keeps_its_rows():
 
 
 @needs_model
+@TEAM_ONLY
 def test_testing_page_saves_results_but_not_private_notes(tmp_path, monkeypatch, team_copy):
     sheet = tmp_path / "notes.md"
     sheet.write_text((Path(APP).parent.parent / "docs" / "test_notes_benicha.md").read_text(encoding="utf-8"),

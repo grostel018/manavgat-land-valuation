@@ -67,7 +67,7 @@ public copy with `scripts/make_public_copy.py`. It runs the privacy check at the
 | `data/processed/` | The dataset, value points (`.gpkg` `.shp` `.geojson` `.csv`), model results, prediction grid |
 | `models/valuation_model.joblib` | The shipped model (LightGBM, spatial-CV R² 0.671, RMSE 6,266 TL/m²) |
 | `models/alternatives/` | The eight other models of the comparison, for the model menu and the Compare models page |
-| `docs/` | Report (`REPORT.md` / `.pdf`), plain-language guide (`GUIDE.pdf`), plan, status, data dictionary, model results, team guide, this guide |
+| `docs/` | Plain-language guide (`GUIDE.pdf`), data dictionary, model results, this guide (the team's plan, status, team guide, collector guide, test notes and report draft are in the private repository only) |
 | `Dockerfile`, `.dockerignore`, `deploy/huggingface/README.md` | Hosting on Hugging Face Spaces (section 13) |
 | `requirements.txt` | Exact package versions |
 | `project.toml` | Title, course, supervisor, members (shown on every page) |
@@ -199,7 +199,7 @@ To run it exactly as Hugging Face does, in Docker, see section 13.6.
 ```
 
 Collection is frozen (8 December, 300 listings), so the form is only needed to look at the listings. Its full
-manual is `docs/COLLECTOR_GUIDE.md`. It needs `settings.toml` (section 3.2).
+manual (`docs/COLLECTOR_GUIDE.md`) is in the private repository. It needs `settings.toml` (section 3.2).
 
 ---
 
@@ -284,7 +284,7 @@ Run each one as `.venv\Scripts\python scripts/<name>.py`. Add `--help` to see al
 
 | Script | What it does |
 |---|---|
-| `build_report.py` | `docs/REPORT.md` -> `docs/REPORT.html` and `docs/REPORT.pdf` (needs Microsoft Edge or Google Chrome) |
+| `build_report.py` | `docs/REPORT.md` -> `docs/REPORT.html` and `docs/REPORT.pdf` (needs Microsoft Edge or Google Chrome; private repository only) |
 | `guide_analysis.py` | Extra analyses for the plain-language guide -> `data/processed/guide_analysis.json` |
 | `guide_figures.py` | Figures of the guide -> `docs/guide/figures/` (run after `guide_analysis.py`) |
 | `build_guide.py` | `docs/guide/guide.src.html` -> `docs/GUIDE.pdf` (run after the two above) |
@@ -593,8 +593,9 @@ The tests can also run inside the container (`docker run --rm cme434-app python 
 or report errors, and that is expected:
 
 * the 5 `test_sync.py` tests need the `git` program, which the image does not have; only the collection form's Sync
-  button uses it;
-* the 2 Testing-page tests expect the Testing page, which the container hides on purpose (`CME434_PUBLIC=1`).
+  button uses it.
+
+The 2 Testing-page tests are skipped in the public copy, which has no Testing page.
 
 Every other test must pass.
 

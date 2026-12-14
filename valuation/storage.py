@@ -12,7 +12,7 @@ from valuation.listings import COLUMNS
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ENCODING = "utf-8-sig"
 # Listings are committed to the PRIVATE repository during the project. Before the repository is made public,
-# publish a clean copy without this folder and without git history (docs/PLAN.md, "Publishing").
+# publish a clean copy without this folder and without git history (team plan, "Publishing").
 LISTINGS_DIR = (REPO_ROOT / "data" / "listings").resolve()  # Excel opens Turkish characters correctly with the BOM
 
 

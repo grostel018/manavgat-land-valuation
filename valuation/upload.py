@@ -53,7 +53,7 @@ COLUMN_ALIASES = {
     "tapu": "title_deed", "title_deed_site": "title_deed", "kimden": "listed_by", "listed_by_site": "listed_by",
     "mahalle": "neighbourhood",
 }
-# Columns that would carry private details: dropped on upload, never kept (docs/PLAN.md, Privacy)
+# Columns that would carry private details: dropped on upload, never kept (team plan, Privacy)
 PRIVATE_UPLOAD_COLUMNS = {"ilan_no", "url", "block_no", "parcel_no", "notes", "collector", "phone", "seller"}
 
 MAX_ROWS = 500       # each uploaded listing needs its own location features (about 0.3 s): keep a request short

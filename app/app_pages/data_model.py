@@ -5,7 +5,7 @@
   2 RETRAIN      refit with the uploaded data -> accuracy before / after, value map, price index and change map
   3 DOWNLOAD     listings with predictions, value grid, price index, model card (active model, public columns only)
 
-A retrained version lives in the visitor's own session (docs/PLAN.md, decisions of 5 Dec): every page uses it,
+A retrained version lives in the visitor's own session (team plan, decisions of 5 Dec): every page uses it,
 nobody else is affected, and version 1 (the shipped model) is one click away.
 """
 

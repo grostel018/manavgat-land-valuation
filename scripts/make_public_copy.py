@@ -5,7 +5,7 @@
     .venv\\Scripts\\python scripts/make_public_copy.py ..\\cme434-public --no-data     (code and history only)
 
 Needs: git, and git-filter-repo (`.venv\\Scripts\\python -m pip install git-filter-repo`). This repository and its
-files are only read, never changed. The steps follow docs/PLAN.md, "Publishing":
+files are only read, never changed. The steps follow the team plan, "Publishing":
 
 1. Clone this repository (committed history of the current branch) into DEST. DEST must not exist yet; with
    --replace, a DEST made earlier by this script is deleted first (only if it has the marker file this script
@@ -58,7 +58,7 @@ GITHUB_WARN_MB, GITHUB_LIMIT_MB = 50, 100
 
 PUBLIC_GITIGNORE_CHANGES = [
     ("# Local settings. Listing CSVs (data/listings/) ARE committed while the repository is private;\n"
-     "# the public release is a clean copy without them and without history (docs/PLAN.md, \"Publishing\").\n",
+     "# the public release is a clean copy without them and without history (team plan, \"Publishing\").\n",
      "# Local settings. The listing CSVs in data/listings/ hold only the public columns in this repository.\n"),
     ("# Large local rasters/caches (published via download instructions instead)\ndata/raw/\n",
      "# Raw downloads: only the compressed feature layers in data/raw/gee/ are published\n"
@@ -246,7 +246,7 @@ def add_data(dest: Path) -> None:
     for folder in DATA_FOLDERS:
         src = ROOT / folder
         if not src.is_dir():
-            sys.exit(f"{folder}/ is missing here: get the data files first (docs/TEAM_GUIDE.md, section 3).")
+            sys.exit(f"{folder}/ is missing here: get the data files first (team guide, section 3).")
         for path in sorted(src.rglob("*")):
             rel = path.relative_to(ROOT).as_posix()
             if path.is_file() and "__pycache__" not in rel and check_public.private_path(rel) is None:
@@ -254,7 +254,7 @@ def add_data(dest: Path) -> None:
                 shutil.copy2(path, dest / rel)
     tifs = sorted((ROOT / RASTERS).glob("*.tif"))
     if len(tifs) < 20:
-        sys.exit(f"Only {len(tifs)} GeoTIFFs in {RASTERS}/; the app needs all 20 (docs/TEAM_GUIDE.md, section 3).")
+        sys.exit(f"Only {len(tifs)} GeoTIFFs in {RASTERS}/; the app needs all 20 (team guide, section 3).")
     total = 0.0
     for tif in tifs:
         target = dest / RASTERS / tif.name

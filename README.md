@@ -9,7 +9,7 @@
 
 ## Status
 
-Data frozen 8 Dec 2026 (300 listings). Final model: LightGBM, spatial-CV R² 0.671, RMSE 6,266 TL/m² ([docs/model_results.md](docs/model_results.md)). Report draft: [docs/REPORT.md](docs/REPORT.md) (PDF: `python scripts/build_report.py`). Decisions and plan: [docs/PLAN.md](docs/PLAN.md); progress: [docs/STATUS.md](docs/STATUS.md). What each member does until the deadline, and how to get the data files and run the app: [docs/TEAM_GUIDE.md](docs/TEAM_GUIDE.md).
+Data frozen 8 Dec 2026 (300 listings). Final model: LightGBM, spatial-CV R² 0.671, RMSE 6,266 TL/m² ([docs/model_results.md](docs/model_results.md)). Plain-language report with every figure: [docs/GUIDE.pdf](docs/GUIDE.pdf). The written project report is handed in separately. Team working notes (plan, status, team guide, collector guide, test notes, report draft) stay in the team's private repository and are not part of this public copy.
 
 **Complete manual (every command, publishing on GitHub, hosting on Hugging Face, the Zenodo DOI, troubleshooting): [docs/REPO_GUIDE.md](docs/REPO_GUIDE.md).**
 
@@ -24,8 +24,7 @@ py -3.12 -m venv .venv
 ```
 
 The public repository includes the data files the app needs (`data/processed/`, `models/`, `data/raw/gee/`), so the
-app runs right after cloning. In the team's private repository they come as a private zip (docs/TEAM_GUIDE.md,
-section 3). A local `settings.toml` (`copy settings.example.toml settings.toml`) is only needed for the collection
+app runs right after cloning. In the team's private repository they come as a private zip. A local `settings.toml` (`copy settings.example.toml settings.toml`) is only needed for the collection
 form and the Earth Engine script. Everything else, step by step: [docs/REPO_GUIDE.md](docs/REPO_GUIDE.md).
 
 ## Listing collection form
@@ -36,9 +35,7 @@ The form is a local helper for entering listings **by hand**. You read the listi
 .venv\Scripts\python -m streamlit run collector/app.py
 ```
 
-Listings are saved to `data/listings/listings_<collector>.csv`. During collection they were shared through the team's **private** repository (`git pull` before collecting, `git push` after). The public repository keeps every version of these files with only the public columns (location, price, area, zoning, dates); the listing numbers, URLs, block / parcel numbers and notes are only in the report's private appendix (docs/PLAN.md, "Publishing").
-
-**Full step-by-step instructions for collectors: [docs/COLLECTOR_GUIDE.md](docs/COLLECTOR_GUIDE.md).**
+Listings are saved to `data/listings/listings_<collector>.csv`. During collection they were shared through the team's **private** repository (`git pull` before collecting, `git push` after). The public repository keeps every version of these files with only the public columns (location, price, area, zoning, dates); the listing numbers, URLs, block / parcel numbers and notes are only in the report's private appendix.
 
 ## Notebook: the results, and how to check them yourself
 
@@ -74,7 +71,7 @@ public history hold only the columns the brief allows to publish (location, pric
 .venv\Scripts\python -m streamlit run app/app.py
 ```
 
-Seven pages (plan: [docs/PLAN.md](docs/PLAN.md), "Web app"), all working on the final model and the 100 m grid. The menu
+Seven pages, all working on the final model and the 100 m grid. The menu
 "Model used for the estimates" at the top right switches every page between the default model (LightGBM) and the
 eight others saved by `scripts/train_alternatives.py`:
 
@@ -86,7 +83,6 @@ eight others saved by `scripts/train_alternatives.py`:
 | Price index | Estimated TL/m² ÷ district median × 100, per 100 m cell or per mahalle, any zoning, with legend, ranking and GeoTIFF / CSV downloads. |
 | Compare models | All nine models side by side: spatial-CV scores per test area and why LightGBM is the default (with the block bootstrap), every model's estimate for one place, how each reacts when one feature changes, out-of-fold errors by price level, and a live cross-validation with your own settings (spatial blocks or random split). |
 | Data & model | Templates; upload of new listings (CSV / GeoJSON) and features (GeoJSON) with row-level checks; retrain with before / after accuracy, value map, price index and a noise-aware change map, with version and date; Back to version 1; downloads of the valuation results (listings, value grid GeoTIFF / CSV, model card). |
-| Testing | Team copy only (hidden when `SPACE_ID` or `CME434_PUBLIC` is set): setup check of every data file, and the manual test checklist saved into `docs/test_notes_benicha.md`. |
 | Help | A tutorial for every page, and the main ideas of [docs/GUIDE.pdf](docs/GUIDE.pdf) for readers new to GIS and machine learning: how a value is made, the models and the honest test, what drives the price, limits, glossary. |
 
 The alternative models live in `models/alternatives/` (made once with `.venv\Scripts\python scripts/train_alternatives.py`,

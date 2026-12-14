@@ -8,7 +8,7 @@ study_area = "Manavgat, Antalya"
 
 [collection]
 target = 300          # listings needed (brief)
-end = "2026-12-11"    # collection is frozen after this day (docs/PLAN.md)
+end = "2026-12-11"    # collection is frozen after this day (team plan)
 
 [[members]]
 name = "Rostel Ebele GENI NDOUDI"

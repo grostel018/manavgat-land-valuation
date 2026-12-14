@@ -42,7 +42,7 @@ page = st.navigation(
                      "they are tested, what drives the price, limits and a glossary."),
         *([st.Page("app_pages/testing.py", title="Testing", icon=":material/checklist:",
                    help="For the team: check the setup, go through the test checklist and save the results into "
-                        "docs/test_notes_benicha.md.")] if TEAM_COPY else []),
+                        "docs/test_notes_benicha.md.")] if TEAM_COPY and (Path(__file__).parent / "app_pages" / "testing.py").exists() else []),
     ],
     position="top",
 )

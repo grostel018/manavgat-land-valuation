@@ -31,7 +31,10 @@ ROOT = Path(__file__).resolve().parent.parent
 
 PRIVATE_PATHS = ["data/listings/", "data/cleaning/", "private/", "settings.toml", "private_point_index.csv", "private_build_report.json",
                  "regression_dataset_private.csv", "regression_dataset_public.csv", "CLAUDE.md", "AGENTS.md", "GEMINI.md", "docs/agents/", ".scratch/",
-                 ".claude/", ".cursor/", "graphify-out/", ".aider"]  # assistant / tool files: not part of the project
+                 ".claude/", ".cursor/", "graphify-out/", ".aider", ".impeccable/",  # assistant / tool files: not part of the project
+                 # team working notes, the report draft (handed in separately) and the team-only Testing page
+                 "docs/PLAN.md", "docs/STATUS.md", "docs/TEAM_GUIDE.md", "docs/COLLECTOR_GUIDE.md", "docs/test_notes_benicha.md",
+                 "docs/REPORT.md", "docs/REPORT.html", "docs/REPORT.pdf", "scripts/build_report.py", "app/app_pages/testing.py"]
 PRIVATE_COLUMNS = {"ilan_no", "url", "block_no", "parcel_no", "notes", "collector"}
 # A listing CSV may be published once it is cut down to these columns (brief: coordinates, price, m², imar, dates);
 # scripts/make_public_copy.py cuts every version of them. Any other file under data/listings/ stays private.
