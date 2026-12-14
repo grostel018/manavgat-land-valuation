@@ -294,7 +294,7 @@ def main() -> None:
     dest = args.dest.resolve()
     if dest == ROOT or ROOT in dest.parents:
         sys.exit("The copy must be outside this repository, e.g. ..\\cme434-public")
-    if dest.exists():
+    if dest.exists() and any(dest.iterdir()):  # an empty folder (e.g. one left open in Explorer) is reused
         if not args.replace:
             sys.exit(f"{dest} already exists. Use --replace to make it again (only a copy made by this script).")
         if not (dest / MARKER).exists():
