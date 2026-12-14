@@ -3,7 +3,7 @@
 **Course:** CME434 Geographic Information Systems, Karabük University\
 **Supervisor:** Dr. Öğr. Üyesi Sohaib K. M. Abujayyab\
 **Group members:** Rostel Ebele GENI NDOUDI (2210213601, @grostel018), Benicha Divine MANTSANGA MOUNTSO (2210213528, @Beni242)\
-**Hosted system:** TODO · **DOI:** TODO
+**Hosted system:** <https://manavgat-land-value-estimation.streamlit.app/> (Streamlit Community Cloud; the first visit after a quiet period can take a minute to wake up) · **DOI:** TODO
 
 > The results are guidance only. They are not an official appraisal by a licensed valuation expert.
 
@@ -11,7 +11,7 @@
 
 Data frozen 8 Dec 2026 (300 listings). Final model: LightGBM, spatial-CV R² 0.671, RMSE 6,266 TL/m² ([docs/model_results.md](docs/model_results.md)). Plain-language report with every figure: [docs/GUIDE.pdf](docs/GUIDE.pdf). The written project report is handed in separately. Team working notes (plan, status, team guide, collector guide, test notes, report draft) stay in the team's private repository and are not part of this public copy.
 
-**Complete manual (every command, publishing on GitHub, hosting on Hugging Face, the Zenodo DOI, troubleshooting): [docs/REPO_GUIDE.md](docs/REPO_GUIDE.md).**
+**Complete manual (every command, publishing on GitHub, hosting, the Zenodo DOI, troubleshooting): [docs/REPO_GUIDE.md](docs/REPO_GUIDE.md).**
 
 ## Setup
 
