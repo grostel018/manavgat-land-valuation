@@ -18,7 +18,7 @@ environment.
 2. [What is where](#2-what-is-where)
 3. [First-time setup](#3-first-time-setup)
 4. [Run the web app](#4-run-the-web-app)
-5. [Run the collection form (team copy)](#5-run-the-collection-form-team-copy)
+5. [The collection form (team copy only)](#5-the-collection-form-team-copy-only)
 6. [Run the notebook](#6-run-the-notebook)
 7. [Run the tests](#7-run-the-tests)
 8. [Every script](#8-every-script)
@@ -54,7 +54,7 @@ public copy with `scripts/make_public_copy.py`. It runs the privacy check at the
 | Folder / file | What it holds |
 |---|---|
 | `app/app.py` | The web app (Streamlit). Pages are in `app/app_pages/`, shared code in `app/shared.py` and `app/maplayers.py`, the look in `app/.streamlit/config.toml`, offline map plugins in `app/vendor/` |
-| `collector/app.py` | The listing entry form used during collection (team copy) |
+| `collector/app.py` | The listing entry form used during collection (private repository only) |
 | `valuation/` | The library: features (`features.py`, `rasters.py`), dataset building (`dataset.py`), models (`modelling.py`), valuation of a point (`valuer.py`), grid (`grid.py`), scenarios, upload and retrain, explanation |
 | `scripts/` | Command-line steps of the pipeline, the checks and the publishing tools (section 8) |
 | `tests/` | The automatic tests (`pytest`, section 7) |
@@ -192,14 +192,11 @@ To run it exactly as Hugging Face does, in Docker, see section 13.6.
 
 ---
 
-## 5. Run the collection form (team copy)
+## 5. The collection form (team copy only)
 
-```powershell
-.venv\Scripts\python -m streamlit run collector/app.py
-```
-
-Collection is frozen (8 December, 300 listings), so the form is only needed to look at the listings. Its full
-manual (`docs/COLLECTOR_GUIDE.md`) is in the private repository. It needs `settings.toml` (section 3.2).
+The listing entry form (`collector/app.py`) and its manual (`docs/COLLECTOR_GUIDE.md`) are in the team's private
+repository only. Collection is frozen (8 December, 300 listings). In the team copy it starts with
+`.venv\Scripts\python -m streamlit run collector/app.py` and needs `settings.toml` (section 3.2).
 
 ---
 
@@ -592,8 +589,8 @@ Space will work too, because Hugging Face runs the same `Dockerfile`.
 The tests can also run inside the container (`docker run --rm cme434-app python -m pytest -q`). There, 7 tests fail
 or report errors, and that is expected:
 
-* the 5 `test_sync.py` tests need the `git` program, which the image does not have; only the collection form's Sync
-  button uses it.
+* in the team copy, the 5 `test_sync.py` tests need the `git` program, which the image does not have; only the
+  collection form's Sync button uses it (the public copy has neither).
 
 The 2 Testing-page tests are skipped in the public copy, which has no Testing page.
 
@@ -746,7 +743,7 @@ the full error visible and look for the first line that says `Error`.
 |---|---|
 | Install packages | `.venv\Scripts\python -m pip install -r requirements.txt` |
 | Web app | `.venv\Scripts\python -m streamlit run app/app.py` |
-| Collection form | `.venv\Scripts\python -m streamlit run collector/app.py` |
+| Collection form (team copy only) | `.venv\Scripts\python -m streamlit run collector/app.py` |
 | All tests | `.venv\Scripts\python -m pytest -q` |
 | Check the listings | `.venv\Scripts\python scripts/check_listings.py` |
 | Alternative models | `.venv\Scripts\python scripts/train_alternatives.py` |

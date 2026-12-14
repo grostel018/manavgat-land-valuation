@@ -27,15 +27,11 @@ The public repository includes the data files the app needs (`data/processed/`, 
 app runs right after cloning. In the team's private repository they come as a private zip. A local `settings.toml` (`copy settings.example.toml settings.toml`) is only needed for the collection
 form and the Earth Engine script. Everything else, step by step: [docs/REPO_GUIDE.md](docs/REPO_GUIDE.md).
 
-## Listing collection form
+## How the listings were collected
 
-The form is a local helper for entering listings **by hand**. You read the listing in your browser and type it into the form. It never contacts any listing website. It doesn't record seller names or phone numbers.
+Every listing was entered **by hand**: we read the ad in a browser and typed it into a local entry form. The form never contacted any listing website and did not record seller names or phone numbers. It is a team tool and stays in the team's private repository; it is not part of this public copy.
 
-```powershell
-.venv\Scripts\python -m streamlit run collector/app.py
-```
-
-Listings are saved to `data/listings/listings_<collector>.csv`. During collection they were shared through the team's **private** repository (`git pull` before collecting, `git push` after). The public repository keeps every version of these files with only the public columns (location, price, area, zoning, dates); the listing numbers, URLs, block / parcel numbers and notes are only in the report's private appendix.
+Listings were saved to `data/listings/listings_<collector>.csv`. During collection they were shared through the team's **private** repository (`git pull` before collecting, `git push` after). The public repository keeps every version of these files with only the public columns (location, price, area, zoning, dates); the listing numbers, URLs, block / parcel numbers and notes are only in the report's private appendix.
 
 ## Notebook: the results, and how to check them yourself
 

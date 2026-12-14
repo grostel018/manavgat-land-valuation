@@ -7,7 +7,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from valuation import storage, sync
+from valuation import storage
+
+try:
+    from valuation import sync
+except ImportError:  # the public copy has no collection form and no sync
+    sync = None
+needs_sync = pytest.mark.skipif(sync is None, reason="team-only collection form sync: not in the public copy")
 from valuation.dataset import clean_listings
 from valuation.listings import parse_latlon, parse_listing_text, parse_tr_number, validate
 from valuation.modelling import outer_folds, reference_parcel
@@ -117,6 +123,7 @@ def test_append_after_a_file_without_final_newline(tmp_path):
 
 
 # ----------------------------------------------------------------------------- sync
+@needs_sync
 def test_git_failure_modes_never_raise(monkeypatch, tmp_path):
     def missing(*a, **k):
         raise FileNotFoundError
@@ -132,6 +139,7 @@ def test_git_failure_modes_never_raise(monkeypatch, tmp_path):
     assert sync._git(tmp_path, "push").returncode != 0
 
 
+@needs_sync
 def test_rows_counted_by_csv_not_by_lines(tmp_path):
     storage.append(tmp_path, "rostel", {"ilan_no": "1", "notes": "line one\nline two\nline three"})
     assert sync._count_rows(storage.collector_file(tmp_path, "rostel")) == 1
