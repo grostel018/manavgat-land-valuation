@@ -1,5 +1,5 @@
 # Local settings. Listing CSVs (data/listings/) ARE committed while the repository is private;
-# the public release is a clean copy without them and without history (docs/PLAN.md, "Publishing").
+# the public release is a clean copy without them and without history (team plan, "Publishing").
 settings.toml
 private/
 
