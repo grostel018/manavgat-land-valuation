@@ -67,6 +67,14 @@ public history hold only the columns the brief allows to publish (location, pric
 
 ## Web app (decision support)
 
+Open it online, without installing anything: <https://manavgat-land-value-estimation.streamlit.app/>
+
+![Valuation map: the 300 listings and the estimated value map over the district](docs/figures/app_valuation_map.png)
+
+![Data & model page: upload new listings or features, retrain and compare, download the results](docs/figures/app_data_model.png)
+
+To run it on your own computer:
+
 ```powershell
 .venv\Scripts\python -m streamlit run app/app.py
 ```
