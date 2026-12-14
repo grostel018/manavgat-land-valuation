@@ -33,8 +33,8 @@ def code(text: str) -> None:
 md("""
 # A GIS and ML-Based Land Parcel Valuation System for Decision Support: Manavgat, Antalya
 
-**Course:** CME434 Geographic Information Systems, Karabük University
-**Group:** Rostel Ebele GENI NDOUDI (2210213601), Benicha Divine MANTSANGA MOUNTSO (2210213528)
+**Course:** CME434 Geographic Information Systems, Karabük University\\
+**Group:** Rostel Ebele GENI NDOUDI (2210213601), Benicha Divine MANTSANGA MOUNTSO (2210213528)\\
 **Supervisor:** Dr. Öğr. Üyesi Sohaib K. M. Abujayyab
 
 This notebook walks through the results of the pipeline, step by step, in the order of the brief. It reads the

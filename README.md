@@ -1,8 +1,8 @@
 # A GIS and ML-Based Land Parcel Valuation System for Decision Support: Manavgat, Antalya
 
-**Course:** CME434 Geographic Information Systems, Karabük University
-**Supervisor:** Dr. Öğr. Üyesi Sohaib K. M. Abujayyab
-**Group members:** Rostel Ebele GENI NDOUDI (2210213601, @grostel018), Benicha Divine MANTSANGA MOUNTSO (2210213528, @Beni242)
+**Course:** CME434 Geographic Information Systems, Karabük University\
+**Supervisor:** Dr. Öğr. Üyesi Sohaib K. M. Abujayyab\
+**Group members:** Rostel Ebele GENI NDOUDI (2210213601, @grostel018), Benicha Divine MANTSANGA MOUNTSO (2210213528, @Beni242)\
 **Hosted system:** TODO · **DOI:** TODO
 
 > The results are guidance only. They are not an official appraisal by a licensed valuation expert.
