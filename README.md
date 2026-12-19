@@ -3,7 +3,7 @@
 **Course:** CME434 Geographic Information Systems, Karabük University\
 **Supervisor:** Dr. Öğr. Üyesi Sohaib K. M. Abujayyab\
 **Group members:** Rostel Ebele GENI NDOUDI (2210213601, @grostel018), Benicha Divine MANTSANGA MOUNTSO (2210213528, @Beni242)\
-**Hosted system:** <https://manavgat-land-value-estimation.streamlit.app/> (Streamlit Community Cloud; the first visit after a quiet period can take a minute to wake up) · **DOI:** TODO
+**Hosted system:** <https://manavgat-land-value-estimation.streamlit.app/> (Streamlit Community Cloud) · **DOI: https://zenodo.org/records/25416508?token=eyJhbGciOiJIUzUxMiJ9.eyJpZCI6IjU4ZDkzZDMzLTU2NWQtNDgzYS1hNWU1LTA0MThmNDk3MjU0MSIsImRhdGEiOnt9LCJyYW5kb20iOiIwMWE4OWFiMGIwOTg4NDIwMTRjZWY5YjdmNzYzNmQ1MiJ9.23ZGE-hmLUzIovx5DtddbX023j-KwnojI1GulXDVyipBDGBhtEZszitxdix5F9wBVLifQL_zdSRH6174UqgoMg** 
 
 > The results are guidance only. They are not an official appraisal by a licensed valuation expert.
 
